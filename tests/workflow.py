@@ -32,9 +32,21 @@ with sync_playwright() as pw:
     def nav(name):
         page.click('[data-section="'+name+'"]')
     print(page.title())
+    click("Hauptversammlung planen")
+    page.fill("#management-date","2030-07-01")
+    submit()
+    nav("home")
+    click("+ HV-Aufgabe")
+    page.fill("#management-title","Einladung verschicken")
+    submit()
     click("Vorstandssitzung anlegen")
     page.fill("#management-date","2030-05-01")
     submit()
+    page.get_by_text("4. Hauptversammlung vorbereiten",exact=True).click()
+    click("Einladung verschicken")
+    page.fill("#management-owner","Anna")
+    submit()
+    click("Zur Vorbereitung")
     click("Sitzung starten")
     page.fill(".flow-editor","Alle anwesend")
     page.wait_for_timeout(800)
@@ -62,7 +74,17 @@ with sync_playwright() as pw:
     meetings=data()["management"]["meetings"]
     assert len(meetings)==2 and len([p for p in meetings[1]["agenda"] if p.get("originId")])==2
     assert len(meetings[1]["tasks"])==0
+    with page.expect_download() as word:
+        click("Word-Export (RTF)")
+    rtf = word.value.path().read_text()
+    assert r"Gepr\u252?ft" in rtf and "Budget angenommen" in rtf
     nav("tasks")
+    page.fill('input[placeholder="Aufgabe oder Person suchen"]',"Anna")
+    with page.expect_download() as csv:
+        click("Auswahl als CSV")
+    content = csv.value.path().read_text()
+    assert "Einladung verschicken" in content and "Anna" in content and "Saal buchen" not in content
+    page.fill('input[placeholder="Aufgabe oder Person suchen"]',"")
     click("Saal buchen")
     page.select_option("#management-status","done")
     submit()

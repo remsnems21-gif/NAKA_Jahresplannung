@@ -74,6 +74,12 @@ One person leads the session. Start it, record results, add tasks or decisions a
 
 Run `python tests/workflow.py` with Chromium and Python Playwright installed. It uses synthetic data, local routes and a simulated offline protocol, then runs the mock connector suite.
 
+### Sitzungsunterlagen ablegen
+
+Die nächste HV erscheint auf der Übersicht und als Traktandum neuer Sitzungen. Bei bereits geplanten Sitzungen lässt sie sich über Vorschläge aufnehmen. Aufgaben aus der HV behalten ihre ursprüngliche Zuordnung.
+
+Unter **Zum Protokoll** den Text prüfen und als bearbeitbare RTF-Datei für Word exportieren. Abgeschlossene Protokolle verwenden den eingefrorenen Text. Unter **Pendenzen** zuerst Status und Suchbegriff wählen, dann **Auswahl als CSV** verwenden. Dateien werden lokal heruntergeladen und können in der bestehenden Vereinsablage abgelegt werden. Die Exporte ersetzen kein Gesamtbackup.
+
 ## Saving and backups
 
 **Offline mode:** Changes are saved automatically in this browser's local storage. Keep using the same browser and file location: moving the app, private browsing or deleting browser data can make saved data unavailable. Offline tabs do not synchronize automatically; avoid editing in multiple tabs at the same time.

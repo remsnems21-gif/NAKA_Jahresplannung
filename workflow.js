@@ -63,6 +63,67 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
       el("strong",late(t) ? "attention" : "",late(t) ? "Überfällig" : TASK_STATUS[t.status]));
   }
 
+  function download(name,type,content) {
+    const a = el("a");
+    a.href = URL.createObjectURL(new Blob([content],{type}));
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href),30000);
+  }
+
+  function exportMinutes(m,content) {
+    // A signed UTF-16 code unit per RTF escape also preserves surrogate pairs.
+    const escape = line => line.replace(/[{}\\]|[^ -~]/g,c => {
+      if ("{}\\".includes(c)) return "\\" + c;
+      if (c === "\t") return "\\tab ";
+      return "\\u" + (c.charCodeAt(0) << 16 >> 16) + "?";
+    });
+    const state = m.final ? "Protokoll" : "Entwurf";
+    const paragraphs = content.split(/\r?\n/).map((line,i) => {
+      const section = /^(Traktanden|Pendenzen|Beschlüsse|Nächste Sitzung:.*)$/.test(line);
+      const style = i === 0 ? "\\b\\fs36" : section ? "\\sb280\\b\\fs28" :
+        /^\d+\. /.test(line) ? "\\sb160\\b\\fs23" : "\\fs22";
+      return "{\\pard\\sa90" + style + " " + escape(line) + "\\par}";
+    });
+    download((m.date || "ohne-Datum")+"-NAKA-"+state+".rtf","application/rtf",
+      "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0 Arial;}}\\paperw11906\\paperh16838\\f0 " +
+      "{\\b NAKA | " + state + "\\par}" + paragraphs.join("\n") + "}");
+  }
+
+  function exportTasks(entries) {
+    const rows = [["Aufgabe","Verantwortlich","Frist","Status","Überfällig","Bereich","Quelle","Datum","Notizen"]];
+    for (const {m,t} of entries)
+      rows.push([t.title,t.owner,t.due,TASK_STATUS[t.status],late(t) ? "Ja" : "Nein",t.group,m.title,m.date,t.notes]);
+    const cell = value => {
+      const safe = /^\s*[=+@-]/.test(value) ? "'" + value : value;
+      return '"' + safe.replaceAll('"','""') + '"';
+    };
+    download(today()+"-NAKA-Pendenzen.csv","text/csv;charset=utf-8",
+      "\ufeff"+rows.map(row => row.map(cell).join(";")).join("\r\n"));
+  }
+
+  const nextAgm = start => [...api.get().agms].sort(byDate).find(h =>
+    h.date ? h.date >= start : h.id !== "agm-regiebuch-source");
+  const agmFor = p => p.agmId && api.get().agms.find(h => h.id === p.agmId);
+  function agmOverview(box,h) {
+    if (!h) {
+      box.append(button("Hauptversammlung planen",() => editMeeting("agms")));
+      return;
+    }
+    const open = h.tasks.filter(t => t.status !== "done");
+    box.append(el("p","",[h.title,date(h.date),h.time,h.location].filter(Boolean).join(" · ")),
+      el("p","",open.length+" offen · "+open.filter(late).length+" überfällig · "+
+        open.filter(t => !t.owner).length+" ohne Zuständigkeit"),
+      actions(guarded("HV-Planung öffnen",() => {selected.agms=h.id; go("agm");}),
+        guarded("+ HV-Aufgabe",() => editTask("agms",api.get().agms.find(x => x.id === h.id)))));
+    const sorted = [...open].sort((a,b) => (a.due || "9999").localeCompare(b.due || "9999"));
+    for (const t of sorted.slice(0,5)) row(box,
+      guarded(t.title,() => editTask("agms",api.get().agms.find(x => x.id === h.id),t),"flow-link"),
+      owner(t.owner),el("span",late(t) ? "attention" : "",date(t.due)));
+  }
+
   function tasks(panel) {
     panel.replaceChildren();
     heading(panel,"Pendenzen","Aufgaben aus Vorstand und Hauptversammlung, nach Frist sortiert.",[
@@ -73,11 +134,13 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
     query.placeholder = "Aufgabe oder Person suchen";
     query.type = "search";
     query.setAttribute("aria-label",query.placeholder);
-    box.append(query);
+    const visible = () => rows.filter((_,i) => !lines[i].hidden);
+    box.append(actions(query,button("Auswahl als CSV",() => exportTasks(visible()))));
     const rows = allTasks().filter(({t}) => taskFilter === "all" || (taskFilter === "open" ? t.status !== "done" :
       taskFilter === "late" ? late(t) : t.status === taskFilter));
     if (!rows.length) box.append("Keine passenden Aufgaben.");
     rows.forEach(entry => showTask(box,entry));
+    const lines = box.querySelectorAll(".flow-row");
     query.oninput = () => {
       for (const item of box.querySelectorAll(".flow-row"))
         item.hidden = !item.textContent.toLowerCase().includes(query.value.trim().toLowerCase());
@@ -108,6 +171,7 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
       stats.append(b);
     }
     panel.append(stats);
+    agmOverview(card(panel,"Nächste Hauptversammlung"),nextAgm(today()));
     const schedule = card(panel,"Demnächst");
     if (!soon.length) schedule.append("Keine offenen Termine in den nächsten 60 Tagen.");
     soon.slice(0,5).forEach(a => row(schedule,link(a.title,() => api.editActivity(a)),owner(a.owner),dates(a)));
@@ -125,7 +189,10 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
     const previous = meetings().filter(old => old.id !== m.id && old.final && (!m.date || old.date <= m.date));
     const carried = previous.flatMap(old => old.agenda.filter(p => p.state === "later" &&
       !meetings().some(other => other.agenda.some(q => q.originId === p.id)))
-      .map(p => point(p.title,{originId:p.id,activityId:p.activityId,taskId:p.taskId})));
+      .map(p => point(p.title,{originId:p.id,agmId:p.agmId,activityId:p.activityId,taskId:p.taskId})));
+    const hv = nextAgm(m.date || today());
+    if (hv && ![...m.agenda,...carried].some(p => p.agmId === hv.id))
+      carried.push(point("Hauptversammlung vorbereiten",{agmId:hv.id}));
     const candidates = [...carried,...allTasks().filter(({t,m:source}) => t.status !== "done" && source.id !== m.id)
       .map(({t}) => forTask(t)),...upcoming(m.date || today(),days).map(forActivity)];
     const result = [];
@@ -296,7 +363,7 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
     if (!items.length) suggestionsBox.append(el("p","","Keine weiteren Vorschläge."));
     for (const p of items) {
       const a = sourceActivity(p), task = sourceTask(p);
-      row(task && !p.originId ? taskSuggestions : suggestionsBox,p.title,p.originId ? "Vertagt" : a ? dates(a) : date(task?.t.due),
+      row(task && !p.originId ? taskSuggestions : suggestionsBox,p.title,p.originId ? "Vertagt" : a ? dates(a) : date(agmFor(p)?.date || task?.t.due),
         button("Aufnehmen",() => save({agenda:[...m.agenda,p]})));
     }
     const jobs = card(panel,"Aufgaben dieser Sitzung");
@@ -329,6 +396,11 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
     if (p.originId) {
       const old = meetings().flatMap(x => x.agenda).find(x => x.id === p.originId);
       if (old) box.append(el("p","preserve-lines","Vertagt · "+old.result));
+    }
+    if (p.agmId) {
+      const hv = agmFor(p);
+      if (hv) agmOverview(box,hv);
+      else box.append("Diese Hauptversammlung wurde entfernt.");
     }
     if (p.title === "Begrüssung und Anwesenheit") box.append(el("p","",m.participants || "Teilnehmende noch offen"));
     if (p.title === "Offene Pendenzen") {
@@ -391,6 +463,10 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
     }
     m.agenda.forEach((p,i) => {
       lines.push("",(i+1)+". "+p.title+" · "+stateLabel[p.state],p.result);
+      const hv = agmFor(p);
+      if (hv) lines.push(hv.title+" · "+date(hv.date));
+      const a = sourceActivity(p);
+      if (a) lines.push([a.title,dates(a),a.owner].filter(Boolean).join(" · "));
       const t = sourceTask(p)?.t;
       if (t) tasks.set(t.id,t);
     });
@@ -409,7 +485,7 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
   function review(panel,m) {
     const box = card(panel,m.final ? "Abgeschlossenes Protokoll" : "Protokoll prüfen");
     if (m.final) {
-      box.append(button("Drucken / PDF",() => print(m.final)),el("p","preserve-lines",m.final));
+      box.append(button("Word-Export (RTF)",() => exportMinutes(m,m.final)),button("Drucken / PDF",() => print(m.final)),el("p","preserve-lines",m.final));
       return;
     }
     const input = editor(box,"Protokollentwurf",m.minutes || minutes(m),minutes => ({minutes}),200000);
@@ -417,7 +493,7 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
     box.append(actions(guarded("Zur Vorbereitung",() => {mode="prepare"; refresh();}),
       guarded("Neu erstellen",meeting => {
         if (confirm("Entwurf mit den aktuellen Sitzungsergebnissen ersetzen?")) save({minutes:minutes(meeting)});
-      }),guarded("Drucken / PDF",() => print(input.value)),
+      }),guarded("Word-Export (RTF)",meeting => exportMinutes(meeting,input.value)),guarded("Drucken / PDF",() => print(input.value)),
       guarded("Protokoll abschliessen",async meeting => {
         if (!input.value.trim()) return api.notify("Bitte Protokoll ausfüllen.");
         const open = meeting.agenda.filter(p => p.state === "open").length;
@@ -432,8 +508,8 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
         }
         let follow = updated.filter(x => !x.final && x.date && x.date > (meeting.date || today())).sort(byDate)[0];
         if (follow) for (const p of meeting.agenda.filter(p => p.state === "later")) {
-          const carried = point(p.title,{originId:p.id,taskId:p.taskId,activityId:p.activityId});
-          const match = follow.agenda.find(q => (p.taskId && p.taskId === q.taskId) || (p.activityId && p.activityId === q.activityId));
+          const carried = point(p.title,{originId:p.id,agmId:p.agmId,taskId:p.taskId,activityId:p.activityId});
+          const match = follow.agenda.find(q => (p.agmId && p.agmId === q.agmId) || (p.taskId && p.taskId === q.taskId) || (p.activityId && p.activityId === q.activityId));
           const agenda = match ? follow.agenda.map(q => q === match ? {...q,originId:p.id} : q) : [...follow.agenda,carried];
           const position = updated.indexOf(follow);
           follow = {...follow,agenda};

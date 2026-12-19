@@ -46,7 +46,7 @@
   }
 
   function links(value) {
-    return Object.fromEntries(["meetingId", "pointId", "activityId", "taskId", "originId"].filter(k => value[k]).map(k => [k, text(value[k], k, 100, true)]));
+    return Object.fromEntries(["agmId", "meetingId", "pointId", "activityId", "taskId", "originId"].filter(k => value[k]).map(k => [k, text(value[k], k, 100, true)]));
   }
 
   function validatePoint(value) {
@@ -231,6 +231,7 @@
       if (!await updateMeeting(kind, next)) return false;
       selected[kind] = id;
       if (!meeting && kind === "meetings") flow.prepare(id);
+      if (!meeting && kind === "agms" && activeSection !== "agm") document.querySelector('[data-section="agm"]').click();
       refresh();
       return true;
     });
