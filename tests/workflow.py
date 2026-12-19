@@ -39,7 +39,7 @@ with sync_playwright() as pw:
     click("+ HV-Aufgabe")
     page.fill("#management-title","Einladung verschicken")
     submit()
-    click("Vorstandssitzung anlegen")
+    click("Sitzung anlegen")
     page.fill("#management-date","2030-05-01")
     submit()
     page.get_by_text("4. Hauptversammlung vorbereiten",exact=True).click()
@@ -96,8 +96,8 @@ with sync_playwright() as pw:
     page.click('#activity-form [type=submit]')
     click("Terminliste")
     click("Ins Folgejahr kopieren")
-    click("Für nächste Sitzung vormerken")
-    click("Für nächste Sitzung vormerken")
+    click("Für nächste Vorstandssitzung vormerken")
+    click("Für nächste Vorstandssitzung vormerken")
     assert len(data()["activities"])==2
     assert len([p for p in data()["management"]["meetings"][1]["agenda"] if p.get("activityId")])==1
     for width in (1280,375):
@@ -106,13 +106,40 @@ with sync_playwright() as pw:
             nav(section)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (section,width)
     old = data()
+    old["management"]["roster"] = [f"Test {i} · Funktion {i}" for i in range(5)]
     m = old["management"]["meetings"][0]
-    for key in ["agenda","nextDate","time","final"]:
+    for key in ["agenda","nextDate","time","final","sessionType","present","scribes"]:
         m.pop(key)
     m["minutes"]="Früheres Protokoll"
     import json
     page.set_input_files("#import-file",{"name":"old.json","mimeType":"application/json","buffer":json.dumps(old).encode()})
     page.wait_for_function('JSON.parse(localStorage.getItem("naka-yearplan-v1")).management.meetings[0].minutes === "Früheres Protokoll"')
+    nav("home")
+    click("+ Sitzung planen")
+    page.select_option("#management-sessionType","working")
+    assert page.input_value("#management-title")=="Working Session"
+    page.fill("#management-title","Konzept")
+    page.fill("#management-date","2030-05-20")
+    assert page.locator('input[name=present]').count()==5
+    assert page.locator('.attendance input:checked').count()==0
+    assert page.evaluate('document.querySelector(".attendance").scrollWidth <= document.querySelector(".attendance").clientWidth')
+    for i in [0,3]:
+        page.locator('input[name=present]').nth(i).check()
+    page.locator('input[name=scribes]').nth(3).check()
+    submit()
+    session=data()["management"]["meetings"][-1]
+    assert session["sessionType"]=="working" and len(session["agenda"])==3
+    page.reload()
+    nav("board")
+    page.select_option('#section-board > select',session["id"])
+    click("Sitzung bearbeiten")
+    assert page.locator('input[name=present]:checked').count()==2
+    assert page.locator('input[name=scribes]').nth(3).is_checked()
+    submit()
+    click("Zum Protokoll")
+    draft=page.input_value(".flow-editor")
+    assert "Working Session · Konzept" in draft and "Test 0" in draft and "Protokoll: Test 3" in draft
+    assert "Test 1" not in draft and "Test 2" not in draft and "Test 4" not in draft
     assert not errors
     page.goto("http://localhost/tests/cloud.html")
     page.wait_for_selector('#results[data-result="passed"]')

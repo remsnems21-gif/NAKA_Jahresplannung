@@ -278,7 +278,7 @@
       detail.classList.add("attention");
       detail.textContent = "Zuständigkeit offen";
     }
-    const mark = make("button", "mark-plan", "Für nächste Sitzung vormerken");
+    const mark = make("button", "mark-plan", "Für nächste Vorstandssitzung vormerken");
     mark.onclick = () => window.NAKA_MANAGEMENT.mark(activity);
     info.append(mark);
 
@@ -500,6 +500,7 @@
         : "Altes Jahresplan-Backup: Nur die Aktivitäten sämtlicher Jahre werden ersetzt. HV, Beschlussliste und Vorstandssitzungen bleiben erhalten.";
       if (!confirm(`Backup mit ${updated.length} Aktivitäten laden? ${updateNotice}${scopeNotice}`)) return;
       const nextManagement = restored.management ?? management ?? initialManagement();
+      if (!nextManagement.roster?.length && management?.roster?.length) nextManagement.roster = management.roster;
       if (await persist(updated, { restoring: true, imports: restored.templateImports, revision: CATALOG_REVISION, management: nextManagement })) notify("Backup erfolgreich geladen.");
     } catch (error) {
       showError(`Backup konnte nicht geladen werden: ${error.message} Vorhandene Daten bleiben unverändert.`);

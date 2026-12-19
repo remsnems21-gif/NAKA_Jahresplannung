@@ -68,3 +68,13 @@ dialog{border:1px solid #dce5df;border-radius:13px;padding:29px;width:min(560px,
  .minutes-print{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:12pt/1.5 sans-serif;color:black}
 }
 .brand-mark{display:flex;align-items:center;justify-content:center;letter-spacing:-2px;padding:0 3px 0 0;flex-shrink:0}
+
+#management-fields .attendance{min-width:0;border:1px solid #dce5df;border-radius:10px;padding:12px;margin:0 0 15px;grid-column:1/-1}
+.attendance legend{font-weight:600;font-size:14px}
+.attendance-row{display:grid;grid-template-columns:minmax(0,1fr) 82px 76px;align-items:center;border-bottom:1px solid var(--border);font-size:13px;padding:4px 0}
+.attendance-row small{display:block;color:#536b63;margin-top:3px}
+.attendance-row strong{font-size:11px}
+.attendance-row strong:not(:first-child){text-align:center}
+#management-fields .attendance-row label{display:grid;place-items:center;margin:0;min-height:42px;cursor:pointer}
+#management-fields .attendance-row input{width:21px;height:21px;margin:0;accent-color:var(--green);cursor:pointer}
+@media(max-width:520px){.attendance-row{grid-template-columns:minmax(0,1fr) 62px 58px;overflow-wrap:anywhere}.attendance-row strong{font-size:10px}}

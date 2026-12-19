@@ -5,7 +5,7 @@
   const TASK_STATUS = { planned: "Offen", active: "In Bearbeitung", done: "Erledigt" };
   const RESOLUTION_STATUS = { review: "Gültigkeit prüfen", valid: "Gültig", superseded: "Ersetzt", repealed: "Aufgehoben" };
   let flow;
-  const LABELS = { home: "Übersicht", tasks: "Pendenzen", yearplan: "Jahresplanung", agm: "Hauptversammlung", resolutions: "Beschlussliste", board: "Vorstandssitzungen" };
+  const LABELS = { home: "Übersicht", tasks: "Pendenzen", yearplan: "Jahresplanung", agm: "Hauptversammlung", resolutions: "Beschlussliste", board: "Sitzungen" };
   const selected = { agms: null, meetings: null };
   const filters = { agms: { query: "", status: "" }, meetings: { query: "", status: "" }, resolutions: { query: "", status: "", topic: "" } };
   let api;
@@ -67,12 +67,20 @@
     };
   }
 
+  const TYPES = {board:"Vorstandssitzung", working:"Working Session"};
+  function people(values = []) {
+    if (!Array.isArray(values) || values.length > 50) throw new Error("Ungültige Personenliste.");
+    return [...new Set(values.map(name => text(name,"Person",180,true)))];
+  }
+
   function validateMeeting(value) {
     record(value);
     if (value.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.time)) throw new Error("Ungültiger Sitzungsbeginn.");
     return {
       id: text(value.id, "ID", 100, true), title: text(value.title, "Titel", 160, true),
       date: date(value.date), location: text(value.location, "Ort", 200),
+      sessionType: status(value.sessionType ?? (/working[ -]*session/i.test(value.title) ? "working" : "board"), TYPES),
+      present: people(value.present), scribes: people(value.scribes),
       participants: text(value.participants, "Teilnehmende", 2000),
       notes: text(value.notes, "Hinweise", 20000), minutes: text(value.minutes, "Protokoll", 200000),
       agenda: list(value.agenda ?? [], validatePoint, 2000),
@@ -96,7 +104,7 @@
   function validate(value) {
     record(value);
     if (value.version !== 1) throw new Error("Nicht unterstützte Version der Verwaltungsdaten.");
-    return { version: 1, agms: list(value.agms, validateMeeting, 500), meetings: list(value.meetings, validateMeeting, 1000), resolutions: list(value.resolutions, validateResolution) };
+    return { version: 1, roster: people(value.roster), agms: list(value.agms, validateMeeting, 500), meetings: list(value.meetings, validateMeeting, 1000), resolutions: list(value.resolutions, validateResolution) };
   }
 
   function createInitial() {
@@ -200,8 +208,50 @@
       wrapper.append(control);
       $("management-fields").append(wrapper);
     }
+    if ($("management-sessionType")) {
+      const type = $("management-sessionType"), title = $("management-title");
+      type.onchange = () => {
+        if (!title.value.trim() || Object.values(TYPES).includes(title.value)) title.value = TYPES[type.value];
+      };
+    }
+    const roster = people([...(api.get().roster || []),...(values.present || []),...(values.scribes || [])]);
+    const attendance = $("management-participants");
+    if (attendance && roster.length) {
+      const table = el("fieldset","attendance wide");
+      table.append(el("legend","","Teilnahme und Protokollführung"));
+      const head = el("div","attendance-row");
+      head.append(el("strong","","Vorstand"),el("strong","","Anwesend"),el("strong","","Protokoll"));
+      table.append(head);
+      for (const person of roster) {
+        const row = el("div","attendance-row");
+        const [name,...roles] = person.split(" · ");
+        const caption = el("span","",name);
+        caption.append(el("small","",roles.join(" · ")));
+        row.append(caption);
+        for (const [key,label] of [["present","Anwesend"],["scribes","Protokoll"]]) {
+          const check = el("input");
+          check.type = "checkbox";
+          check.name = key;
+          check.value = person;
+          check.checked = values[key]?.includes(person) || false;
+          check.setAttribute("aria-label",label+" · "+name);
+          const target = el("label");
+          target.append(check);
+          row.append(target);
+        }
+        table.append(row);
+      }
+      attendance.parentElement.before(table);
+      attendance.parentElement.firstChild.textContent = "Weitere Teilnehmende / bisherige Angaben";
+      attendance.rows = 2;
+    }
     submitEditor = async () => {
-      const data = Object.fromEntries(new FormData($("management-form")));
+      const formData = new FormData($("management-form"));
+      const data = Object.fromEntries(formData);
+      if (attendance && roster.length) {
+        data.present = formData.getAll("present");
+        data.scribes = formData.getAll("scribes");
+      }
       for (const [name, , type] of fields) if (type === "checkbox") data[name] = $(`management-${name}`).checked;
       const submit = $("management-form").querySelector('[type="submit"]');
       submit.disabled = true;
@@ -214,8 +264,9 @@
   }
 
   function editMeeting(kind, meeting = null, copy = null) {
-    const values = meeting || { title: kind === "agms" ? "Nächste Hauptversammlung" : "Vorstandssitzung", date: "", location: "", participants: "", notes: "", minutes: "" };
-    openEditor(meeting ? "Sitzung bearbeiten" : kind === "agms" ? "Hauptversammlung hinzufügen" : "Vorstandssitzung hinzufügen", [
+    const values = meeting || { sessionType: "board", title: kind === "agms" ? "Nächste Hauptversammlung" : "Vorstandssitzung", date: "", location: "", participants: "", notes: "", minutes: "" };
+    openEditor(meeting ? "Sitzung bearbeiten" : kind === "agms" ? "Hauptversammlung hinzufügen" : "Sitzung planen", [
+      ...(kind === "meetings" ? [["sessionType","Sitzungsart","select",null,true,TYPES]] : []),
       ["title", "Titel", "text", 160, true], ["date", "Datum (optional)", "date"],
       ["time", "Beginn", "time"], ["location", "Ort / Videokonferenz", "text", 200], ["participants", "Teilnehmende", "textarea", 2000],
       ["notes", "Organisation / Hinweise", "textarea", 20000],
@@ -225,7 +276,12 @@
       const next = {
         minutes: "", ...meeting, ...data, id, tasks: meeting?.tasks || (copy ? copy.tasks.map((task) => ({ ...task, id: crypto.randomUUID(), due: "", status: "planned" })) : [])
       };
-      if (!meeting && kind === "meetings") {
+      if (kind === "meetings" && !meeting) {
+        next.agenda = flow.defaults(next);
+      } else if (kind === "meetings" && meeting.sessionType !== data.sessionType &&
+        !meeting.agenda.some(p => p.result || p.state !== "open") && !meeting.tasks.length &&
+        !api.get().resolutions.some(r => r.meetingId === meeting.id) &&
+        confirm("Standardtraktanden der neuen Sitzungsart übernehmen? Die bisherige Traktandenliste wird ersetzt. Mit Abbrechen bleibt sie erhalten.")) {
         next.agenda = flow.defaults(next);
       }
       if (!await updateMeeting(kind, next)) return false;
@@ -395,7 +451,7 @@
     const card = el("article", "management-card");
     card.id = "agm-meeting-detail";
     card.append(el("h2", "", meeting.title), el("p", "record-meta", `${displayDate(meeting.date)} · ${meeting.location || "Ort offen"}`));
-    if (meeting.participants) card.append(el("p", "preserve-lines", `Teilnehmende: ${meeting.participants}`));
+    card.append(el("p","preserve-lines",flow.attendance(meeting)));
     if (meeting.notes) card.append(details("Organisation / Quellenhinweise", meeting.notes));
     card.append(details("Protokoll / Beschlüsse", meeting.minutes || "Noch kein Protokoll. Über „Sitzung / Protokoll bearbeiten“ erfassen."));
     const taskHeading = el("div", "management-actions task-heading");

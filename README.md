@@ -74,6 +74,12 @@ One person leads the session. Start it, record results, add tasks or decisions a
 
 Run `python tests/workflow.py` with Chromium and Python Playwright installed. It uses synthetic data, local routes and a simulated offline protocol, then runs the mock connector suite.
 
+### Sitzungsart und Anwesenheit
+
+Unter **Sitzungen → Sitzung planen** zwischen Vorstandssitzung und Working Session wählen. Bei einer Working Session werden drei kurze Traktanden angelegt. Weitere Termine und Aufgaben sind unter Vorschläge verfügbar. Vertagungen und Folgetermine bleiben bei derselben Sitzungsart.
+
+Unter **Teilnehmende & Sitzung** die Anwesenden und die Protokollführung getrennt auswählen. Weitere Personen können als Text ergänzt werden. Nach Änderungen einen bereits bearbeiteten Protokollentwurf prüfen. Die Personenauswahl ist keine Zugriffsbeschränkung. Die Liste stammt aus dem geschützten Arbeitsbereich (management.roster), gehört zum privaten Gesamtbackup und darf nicht in den öffentlichen Quellcode gelangen.
+
 ### Sitzungsunterlagen ablegen
 
 Die nächste HV erscheint auf der Übersicht und als Traktandum neuer Sitzungen. Bei bereits geplanten Sitzungen lässt sie sich über Vorschläge aufnehmen. Aufgaben aus der HV behalten ihre ursprüngliche Zuordnung.
