@@ -1,6 +1,6 @@
 # NAKA Planung & Organisation
 
-Two modes are available in version **2026.11.12.8**:
+Two modes are available in version **2026.11.12.9**:
 
 - **Offline:** Open the root `index.html` directly as a local file in Edge, Chrome or Firefox. No installation, server, account or internet connection is required. Keep the original local catalogs with the app.
 - **Shared website:** Build and publish the clean `dist` frontend. Supabase provides email/password login and a private shared database. Internet access is required; team data and login tokens are kept in memory, not browser storage. Reloading requires signing in again.
@@ -22,7 +22,7 @@ With the private catalogs on first launch, the app adds 36 template entries for 
 
 The catalog contains only blue fixed dates and green action phases. Full-year, purple **Laufend** and yellow **Ungefährer Termin** entries were removed previously. All 84 remaining newsletter-related entries have now also been removed: 68 detailed newsletter tasks and 16 newsletter/newsflash preparation, translation and dispatch phases from annual planning. The original workbook files remain unchanged.
 
-App version **2026.11.12.8** retains the existing one-time planner updates. Cleanup revision 2 removes newsletter/newsflash entries identified by their title, area or original generated newsletter ID, including renamed imported tasks. Unrelated personal activities, retained edits, deletions and import history remain intact. The earlier purple/yellow/full-year cleanup runs only when upgrading a plan older than revision 1, so deliberate edits made after that update are preserved. Cleanup history is included in backups; old backups receive the appropriate updates with a removal count shown before confirmation.
+App version **2026.11.12.9** retains the existing one-time planner updates. Cleanup revision 2 removes newsletter/newsflash entries identified by their title, area or original generated newsletter ID, including renamed imported tasks. Unrelated personal activities, retained edits, deletions and import history remain intact. The earlier purple/yellow/full-year cleanup runs only when upgrading a plan older than revision 1, so deliberate edits made after that update are preserved. Cleanup history is included in backups; old backups receive the appropriate updates with a removal count shown before confirmation.
 
 For another selected year, choose **Vorlagen hinzufügen**. Each year is imported only once: reloading or pressing the button again does not restore deleted entries or overwrite edits. This import history is included in backups.
 
@@ -79,6 +79,12 @@ Eine Person führt durch die Traktanden und erfasst Ergebnisse, Aufgaben und Bes
 - Unter **+ Eintrag** eine Working Session, ein kleines Treffen, Sekretariatsarbeit oder eine weitere Aktivität erfassen. Datum, Beteiligte, Stand und eine kurze Notiz genügen. Zugehörige Aufgaben lassen sich direkt ergänzen. Es gibt keine Traktanden und keinen eigenen Protokollabschluss. Ergebnisse älterer Working Sessions bleiben erhalten.
 - Unter **Pendenzen → + Aufgabe** eine einzelne Aufgabe anlegen. Das Datum des Eintrags bestimmt den Rückblick. Die Frist steuert die Pendenzenliste und den Jahreskalender.
 - In der **Jahresplanung** bei einer Aktivität das Ergebnis für den Vorstand festhalten. Beim Kopieren ins Folgejahr beginnt die neue Planung ohne das Vorjahresergebnis.
+
+### Zuständigkeit auswählen
+
+Unter **Verantwortlich** stehen die Mitglieder aus der geschützten Vorstandsliste zur Auswahl. Das gilt auch für die direkte Zuweisung im Jahresplan, in den Pendenzen, bei Sitzungsaufgaben und in der HV-Planung. Bei verknüpften Einträgen speichert die App die Änderung an der Quelle. **Andere Person oder Team …** lässt eigene Angaben zu. **Zuständigkeit offen** löscht die Zuweisung.
+
+Die Farbpalette der Oberfläche basiert auf der [NAKA-Farbvorlage](https://www.naka.ch/themes/iaka.ch/CI_naka.css). Die Farben sind lokal hinterlegt. Es werden keine Ressourcen von der Vereinsseite geladen.
 
 ### Automatischer Rückblick
 

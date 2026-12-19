@@ -200,12 +200,97 @@
     return commit({ ...state, [kind]: exists ? state[kind].map((item) => item.id === meeting.id ? meeting : item) : [...state[kind], meeting] });
   }
 
+  // Native selects work with touch and keyboards, including in a modal dialog.
+  // Store the name only. The role is for display and can change over time.
+  function ownerSelect(value = "",showRole = false) {
+    const select = el("select");
+    select.add(new Option("Zuständigkeit offen",""));
+    const names = new Set();
+    for (const person of api.get()?.roster || []) {
+      const name = person.split(" · ")[0].trim();
+      if (!name || names.has(name) || name.length > 120) continue;
+      names.add(name);
+      const option = new Option(showRole ? person : name,name);
+      option.title = person;
+      select.add(option);
+    }
+    if (value && !names.has(value)) select.add(new Option(value,value));
+    const custom = new Option("Andere Person oder Team …","__other__");
+    select.add(custom);
+    select.value = value;
+    return {select,custom};
+  }
+
+  function responsibility({kind,m,t,a}) {
+    const item = a || t || m;
+    const {select,custom} = ownerSelect(item.owner);
+    select.className = "flow-choice owner-select"+(item.owner ? "" : " hv-missing");
+    select.setAttribute("aria-label","Verantwortlich: "+item.title);
+    select.title = item.owner || "Verantwortlich auswählen";
+    async function assign(value) {
+      if (!api.healthy()) return false;
+      if (a) return api.assignActivity(a.id,value);
+      const source = api.get()[kind].find(x => x.id === m.id);
+      if (!source) return false;
+      if (!t || source.sessionType === "task") return updateMeeting(kind,{...source,owner:value});
+      const tasks = source.tasks.map(job => job.id === t.id ? {...job,owner:value} : job);
+      return updateMeeting(kind,{...source,tasks});
+    }
+    select.onchange = async () => {
+      if (flow?.dirty() && !await flow.flush()) {
+        select.value = item.owner;
+        return;
+      }
+      if (custom.selected) {
+        select.value = item.owner;
+        openEditor("Verantwortlich · "+item.title,[["person","Person oder Team","text",120,true]],
+          {person:item.owner},({person}) => assign(person.trim()));
+        return;
+      }
+      select.disabled = true;
+      try {
+        if (!await assign(select.value)) select.value = item.owner;
+      } finally { select.disabled = false; }
+    };
+    return select;
+  }
+
+  function ownerField(id,value = "") {
+    const group = el("fieldset","owner-field");
+    const label = el("label","","Verantwortlich");
+    const {select,custom} = ownerSelect(value,true);
+    select.id = id;
+    label.append(select);
+    const other = el("label","","Person oder Team");
+    const input = el("input");
+    input.id = id+"-other";
+    input.type = "text";
+    input.maxLength = 120;
+    input.required = true;
+    input.name = "owner";
+    other.append(input);
+    group.append(label,other);
+    function sync() {
+      const manual = custom.selected;
+      select.name = manual ? "" : "owner";
+      other.hidden = input.disabled = !manual;
+      if (manual) input.focus();
+    }
+    select.onchange = sync;
+    sync();
+    return group;
+  }
+
   function openEditor(title, fields, values, save) {
     $("management-form").reset();
     $("management-dialog-title").textContent = title;
     $("management-form-error").textContent = "";
     $("management-fields").replaceChildren();
     for (const [name, label, type, max, required, choices] of fields) {
+      if (name === "owner") {
+        $("management-fields").append(ownerField("management-owner",values.owner));
+        continue;
+      }
       const wrapper = el("label", type === "textarea" || name === "title" ? "wide" : "");
       wrapper.textContent = label;
       const control = el(type === "textarea" ? "textarea" : type === "select" ? "select" : "input");
@@ -226,7 +311,6 @@
       wrapper.append(control);
       $("management-fields").append(wrapper);
     }
-    if ($("management-owner")) $("management-owner").setAttribute("list","board-owners");
     const roster = people([...(api.get().roster || []),...(values.present || []),...(values.scribes || [])]);
     const attendance = $("management-participants");
     if (attendance && roster.length) {
@@ -266,8 +350,9 @@
       $("management-planDays").parentElement.after(hint);
       function show(name,visible) {
         const field = $("management-"+name);
-        field.parentElement.hidden = !visible;
-        field.disabled = !visible;
+        const group = field.closest(".owner-field");
+        (group || field.parentElement).hidden = !visible;
+        (group || field).disabled = !visible;
       }
       function adapt(change) {
         const board = type.value === "board", task = type.value === "task";
@@ -499,7 +584,9 @@
           const current = api.get()[kind].find((item) => item.id === meeting.id);
           updateMeeting(kind, { ...current, tasks: current.tasks.filter((item) => item.id !== task.id) });
         }, "text-button danger"));
-      row.append(title, el("td", "", task.owner || "Noch offen"), timing, stateCell, actions);
+      const ownerCell = el("td");
+      ownerCell.append(responsibility({kind,m:meeting,t:task}));
+      row.append(title, ownerCell, timing, stateCell, actions);
       tbody.append(row);
     }
     table.append(thead, tbody);
@@ -564,10 +651,6 @@
       $("section-home").replaceChildren(el("h1","","Daten nicht verfügbar"),el("p","","Über Einstellungen & Sicherung ein Gesamtbackup laden."));
       return;
     }
-    $("board-owners").replaceChildren(...(api.get().roster || []).map(person => {
-      const [name,role] = person.split(" · ");
-      return new Option(role || name,name);
-    }));
     flow?.render(activeSection);
 
 
@@ -576,7 +659,7 @@
 
   function init(controller) {
     api = controller;
-    flow = window.createWorkflow({api, el, button, heading, displayDate, selected, editMeeting, editTask, editResolution,
+    flow = window.createWorkflow({api, responsibility, el, button, heading, displayDate, selected, editMeeting, editTask, editResolution,
       updateMeeting, commit, openEditor, refresh, taskTable, TASK_STATUS});
     for (const item of document.querySelectorAll("[data-section]")) {
       item.addEventListener("click", async () => {
@@ -606,5 +689,5 @@
     for (const id of ["management-close", "management-cancel"]) $(id).addEventListener("click", () => $("management-dialog").close());
   }
 
-  window.NAKA_MANAGEMENT = { validate, createInitial, init, refresh, dirty: () => flow?.dirty(), flush: () => flow.flush(), plan: (...args) => flow?.plan(...args), mark: a => flow.mark(a), openSource: a => flow.openSource(a) };
+  window.NAKA_MANAGEMENT = { ownerField, planOwner: a => flow?.planOwner(a), validate, createInitial, init, refresh, dirty: () => flow?.dirty(), flush: () => flow.flush(), plan: (...args) => flow?.plan(...args), mark: a => flow.mark(a), openSource: a => flow.openSource(a) };
 })();

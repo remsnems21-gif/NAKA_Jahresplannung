@@ -44,7 +44,8 @@ with sync_playwright() as pw:
     submit()
     page.get_by_text("4. Hauptversammlung vorbereiten",exact=True).click()
     click("Einladung verschicken")
-    page.fill("#management-owner","Anna")
+    page.select_option("#management-owner","__other__")
+    page.fill("#management-owner-other","Anna")
     submit()
     click("Zur Vorbereitung")
     click("Sitzung starten")
@@ -53,7 +54,8 @@ with sync_playwright() as pw:
     assert data()["management"]["meetings"][0]["agenda"][0]["result"] == "Alle anwesend"
     click("+ Aufgabe")
     page.fill("#management-title","Saal buchen")
-    page.fill("#management-owner","Test")
+    page.select_option("#management-owner","__other__")
+    page.fill("#management-owner-other","Test")
     submit()
     click("+ Beschluss")
     page.fill("#management-text","Budget angenommen")
@@ -118,6 +120,7 @@ with sync_playwright() as pw:
     click("+ Sitzung planen")
     page.select_option("#management-sessionType","working")
     assert page.input_value("#management-title")=="Working Session"
+    page.select_option("#management-owner","Test 3")
     page.fill("#management-title","Konzept")
     page.fill("#management-date","2030-05-20")
     assert page.locator('input[name=present]').count()==5
@@ -136,6 +139,7 @@ with sync_playwright() as pw:
     nav("board")
     page.select_option('[aria-label="Kategorie filtern"]',"working")
     click("Eintrag bearbeiten")
+    assert page.input_value("#management-owner")=="Test 3"
     assert page.locator('input[name=present]:checked').count()==2
     submit()
     page.fill(".flow-editor","Konzept fertig")
@@ -155,19 +159,40 @@ with sync_playwright() as pw:
     assert not page.is_visible(".attendance")
     page.fill("#management-title","Kontakt aufnehmen")
     page.fill("#management-date","2030-05-25")
-    page.fill("#management-owner","Test 2")
+    assert page.locator("#management-owner option").count()==7
+    page.select_option("#management-owner","Test 2")
     page.fill("#management-due","2030-07-01")
     submit()
     nav("tasks")
     assert page.get_by_role("button",name="Kontakt aufnehmen",exact=True).count()==1
+    person = '#section-tasks [aria-label="Verantwortlich: Kontakt aufnehmen"]'
+    assert page.input_value(person)=="Test 2"
+    page.select_option(person,"__other__")
+    page.fill("#management-person","Arbeitsgruppe")
+    submit()
+    assert page.input_value(person)=="Arbeitsgruppe"
+    page.select_option(person,"Test 3")
+    assert data()["management"]["meetings"][-1]["owner"]=="Test 3"
+    page.fill('input[placeholder="Aufgabe oder Person suchen"]',"Test 4")
+    assert page.locator("#section-tasks .flow-row:visible").count()==0
+    page.fill('input[placeholder="Aufgabe oder Person suchen"]',"")
     nav("yearplan")
     click("Aktivität hinzufügen")
     page.fill("#activity-title","Ausflug")
+    page.select_option("#activity-owner","Test 0")
     for field in ["start","end"]:
         page.fill("#activity-"+field,"2030-05-26")
     page.select_option("#activity-status","done")
     page.fill("#activity-report","Reise abgerechnet")
     page.click('#activity-form [type=submit]')
+    assert data()["activities"][-1]["owner"]=="Test 0"
+    timeline = '#activity-rows [aria-label="Verantwortlich: Ausflug"]'
+    assert page.input_value(timeline)=="Test 0"
+    page.select_option(timeline,"Test 2")
+    assert data()["activities"][-1]["owner"]=="Test 2"
+    click("Terminliste")
+    page.select_option('#plan-list [aria-label="Verantwortlich: Ausflug"]',"Test 3")
+    assert data()["activities"][-1]["owner"]=="Test 3"
     nav("board")
     follow=data()["management"]["meetings"][1]
     page.select_option('[aria-label="Sitzung auswählen"]',follow["id"])
@@ -228,7 +253,9 @@ with sync_playwright() as pw:
         return data()["management"]["agms"][1]
     assert len(assembly()["tasks"])==4
     assert assembly()["tasks"][0]["due"]=="2030-03-27"
-    page.select_option('[aria-label="Verantwortlich: Workshop organisieren"]',"Test 3")
+    page.select_option('#section-agm [aria-label="Verantwortlich: Einladung prüfen"]',"Test 2")
+    assert data()["activities"][1]["owner"]=="Test 2"
+    page.select_option('#section-agm [aria-label="Verantwortlich: Workshop organisieren"]',"Test 3")
     assert next(t for t in assembly()["tasks"] if t["title"]=="Workshop organisieren")["owner"]=="Test 3"
     assert assembly()["tasks"][-1]["notes"]==assembly()["tasks"][-1]["owner"]==""
     board,work=data()["management"]["meetings"]
@@ -245,14 +272,17 @@ with sync_playwright() as pw:
     assert page.input_value("#year")=="2030"
     assert len(data()["activities"])==2
     click("Jahresbericht vorbereiten")
-    page.fill("#management-owner","Test 0")
+    page.select_option("#management-owner","Test 0")
     submit()
     nav("tasks")
     assert page.locator("#section-tasks .flow-row").count()==3
-    assert "Test 0" in page.locator("#section-tasks").inner_text()
+    assert page.input_value('#section-tasks [aria-label="Verantwortlich: Jahresbericht vorbereiten"]')=="Test 0"
     click("Einladung prüfen")
+    assert page.input_value("#activity-owner")=="Test 2"
+    page.select_option("#activity-owner","")
     page.select_option("#activity-status","done")
     page.click('#activity-form [type=submit]')
+    assert data()["activities"][1]["owner"]==""
     assert page.locator("#section-tasks .flow-row").count()==2
     nav("agm")
     click("Regiebuch · 2")

@@ -131,7 +131,7 @@ window.NAKA_HV = (() => {
   return {windows,reconcilePlan,template,phases,phase,isTask,offsets,due,real,next,activities,hvCategory,connect,tasks,calendar};
 })();
 
-window.createHvPlanner = function ({api,el,button,heading,actions,primary,card,choice,link,row,owner,selected,
+window.createHvPlanner = function ({api,el,button,heading,actions,primary,card,choice,link,row,responsibility,selected,
   date,today,late,byDate,attendance,editTask,editMeeting,editResolution,openEditor,commit,updateMeeting,
   exportMinutes,exportTasks,print,refresh,go,showYear,prepare,editEntry,TASK_STATUS}) {
   const HV = window.NAKA_HV;
@@ -154,18 +154,6 @@ window.createHvPlanner = function ({api,el,button,heading,actions,primary,card,c
     return choice("Status: "+t.title,Object.entries(TASK_STATUS),t.status,
       value => save(h,h.tasks.map(x => x.id === t.id ? {...x,status:value} : x)));
   }
-  function responsibility(h,t) {
-    const choices = [["","Zuständigkeit offen"]];
-    const roster = state().roster || [];
-    if (!roster.length) return owner(t.owner);
-    const names = new Set(roster.map(person => person.split(" · ")[0]));
-    if (t.owner) names.add(t.owner);
-    for (const name of names) choices.push([name,name]);
-    const picker = choice("Verantwortlich: "+t.title,choices,t.owner,
-      value => save(h,h.tasks.map(x => x.id === t.id ? {...x,owner:value} : x)));
-    if (!t.owner) picker.classList.add("hv-missing");
-    return picker;
-  }
   function addTask(h) {
     editTask("agms",h,null,null,{phase:section,group:HV.phases[section]});
   }
@@ -178,7 +166,7 @@ window.createHvPlanner = function ({api,el,button,heading,actions,primary,card,c
     const wrap = el("div","hv-point");
     const title = el("div");
     title.append(link((i+1)+". "+t.title,() => editTask("agms",h,t)),el("small","",[t.time,t.group].filter(Boolean).join(" · ")));
-    row(wrap,title,responsibility(h,t),statusChoice(h,t));
+    row(wrap,title,responsibility({kind:"agms",m:h,t}),statusChoice(h,t));
     if (t.notes) {
       const details = el("details","hv-cue");
       details.append(el("summary","","Interne Hinweise"),el("p","preserve-lines",t.notes));
@@ -349,7 +337,7 @@ window.createHvPlanner = function ({api,el,button,heading,actions,primary,card,c
         label.append(link(t.title,() => editEntry(entry)),el("small","",[t.group,
           t.provisional && "Termin prüfen",t.dueRule && HV.offsets[t.dueRule]].filter(Boolean).join(" · ")));
         const timing = el("span",late(t) ? "attention" : "",(late(t) ? "Überfällig · " : "")+date(t.due));
-        row(line,label,a ? owner(t.owner) : responsibility(h,t),timing,a ? button(TASK_STATUS[t.status]+" · Jahresplan",() => editEntry(entry)) :
+        row(line,label,responsibility(entry),timing,a ? button(TASK_STATUS[t.status]+" · Jahresplan",() => editEntry(entry)) :
           actions(statusChoice(h,t),button("Entfernen",() => deleteItem(h,t),"text-button")));
       }
       if (!line.childElementCount) line.append(el("p","",search || filter ? "Keine Treffer für diesen Filter." :

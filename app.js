@@ -273,19 +273,18 @@
     const meta = make("div", "activity-meta");
     const dot = make("i", `status-dot ${activity.status}`);
     dot.title = STATUSES[activity.status];
-    const detail = make("span", "", [activity.category, activity.owner].filter(Boolean).join(" · ") || "Noch nicht zugewiesen");
-    detail.title = `${STATUSES[activity.status]} · ${detail.textContent}`;
-    meta.append(dot, detail);
+    const picker = window.NAKA_MANAGEMENT.planOwner(activity);
+    const detail = make("span","",activity.category);
+    detail.title = `${STATUSES[activity.status]} · ${activity.category}`;
+    meta.append(dot);
+    if (activity.category) meta.append(detail);
     if (activity.provisional) {
       const badge = make("span", "provisional-badge", "Termin prüfen");
       badge.title = "Vorläufiger Termin: Die Vorlage enthält keine eindeutige Tagesangabe oder widersprüchliche Datumsangaben.";
       meta.append(badge);
     }
     info.append(title, meta);
-    if (!activity.owner && (!activity.source || activity.source.t)) {
-      detail.classList.add("attention");
-      detail.textContent = "Zuständigkeit offen";
-    }
+    if (picker) info.append(picker);
     const mark = make("button", "mark-plan", "Für nächste Vorstandssitzung vormerken");
     mark.onclick = () => window.NAKA_MANAGEMENT.mark(activity);
     if (!activity.source) info.append(mark);
@@ -403,7 +402,8 @@
     const date = now.getFullYear() === year
       ? `${year}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
       : `${year}-01-01`;
-    for (const field of ["title", "category", "owner", "start", "end", "type", "status"]) {
+    $("activity-owner-field").replaceChildren(window.NAKA_MANAGEMENT.ownerField("activity-owner",activity?.owner));
+    for (const field of ["title", "category", "start", "end", "type", "status"]) {
       $("activity-" + field).value = activity ? activity[field] : ({ start: date, end: date, type: "phase", status: "planned" }[field] || "");
     }
     $("activity-report").value = activity?.report || "";
@@ -571,6 +571,7 @@
       render();
     },
     activities: () => activities, editActivity: openEditor, renderPlan: render,
+    assignActivity: (id,owner) => persist(activities.map(a => a.id === id ? validateActivity({...a,owner}) : a)),
     copyActivity: async (activity) => {
       const shift = (date) => templateDate(date.slice(5), Number(date.slice(0, 4)) + 1);
       if (activity.end >= "2100") return showError("Das Folgejahr liegt ausserhalb des Planungszeitraums.");
