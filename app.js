@@ -65,7 +65,13 @@
     }
     if (activity.type === "fixed" && activity.start !== activity.end) throw new Error("Ein Fixpunkt benötigt dasselbe Start- und Enddatum.");
     if (activity.provisional !== undefined && typeof activity.provisional !== "boolean") throw new Error("Ungültige Kennzeichnung eines vorläufigen Termins.");
-    return { id: activity.id, title: activity.title.trim(), category: activity.category.trim(), owner: activity.owner.trim(), start: activity.start, end: activity.end, type: activity.type, status: activity.status, provisional: activity.provisional ?? false };
+    const report = activity.report ?? "";
+    const changedOn = activity.changedOn ?? "";
+    const changedAfter = activity.changedAfter ?? "";
+    if (typeof changedAfter !== "string" || changedAfter.length > 100) throw new Error("Ungültiger Sitzungsbezug.");
+    if (typeof report !== "string" || report.length > 10000 || typeof changedOn !== "string" ||
+      (changedOn && !Number.isFinite(parseDate(changedOn)))) throw new Error("Ungültige Aktivitätsnotiz oder Änderungsdatum.");
+    return {report:report.trim(),changedOn,changedAfter,id: activity.id, title: activity.title.trim(), category: activity.category.trim(), owner: activity.owner.trim(), start: activity.start, end: activity.end, type: activity.type, status: activity.status, provisional: activity.provisional ?? false };
   }
 
   function validateBackup(data) {
@@ -114,6 +120,7 @@
     saving = true;
     $("save-status").textContent = cloud.enabled ? "Teamdaten werden gespeichert …" : "Wird gespeichert …";
     try {
+      if (!restoring && imports === templateImports) window.NAKA_JOURNAL.stamp(management,nextManagement,activities,next);
       nextManagement = window.NAKA_HV.reconcilePlan(nextManagement,next);
       const payload = { version: 1, activities: next, templateImports: imports, catalogRevision: revision, management: nextManagement };
       if (cloud.enabled) await cloud.save(payload);
@@ -399,6 +406,7 @@
     for (const field of ["title", "category", "owner", "start", "end", "type", "status"]) {
       $("activity-" + field).value = activity ? activity[field] : ({ start: date, end: date, type: "phase", status: "planned" }[field] || "");
     }
+    $("activity-report").value = activity?.report || "";
     $("activity-provisional").checked = activity?.provisional ?? false;
     synchronizeDates();
     $("activity-dialog").showModal();
@@ -499,8 +507,8 @@
       const removed = restored.activities.length - updated.length;
       const updateNotice = removed ? `${removed} ausgeschlossene Aktivitäten (Newsletter bzw. alte Vorlagen) werden dabei entfernt. ` : "";
       const scopeNotice = restored.management
-        ? `Alle Bereiche werden ersetzt: ${restored.management.agms.length} HV, ${restored.management.resolutions.length} Beschlüsse und ${restored.management.meetings.length} Vorstandssitzungen im Backup.`
-        : "Altes Jahresplan-Backup: Nur die Aktivitäten sämtlicher Jahre werden ersetzt. HV, Beschlussliste und Vorstandssitzungen bleiben erhalten.";
+        ? `Alle Bereiche werden ersetzt: ${restored.management.agms.length} HV, ${restored.management.resolutions.length} Beschlüsse und ${restored.management.meetings.length} Sitzungen und Einträge im Backup.`
+        : "Altes Jahresplan-Backup: Nur die Aktivitäten sämtlicher Jahre werden ersetzt. HV, Beschlussliste und Sitzungseinträge bleiben erhalten.";
       if (!confirm(`Backup mit ${updated.length} Aktivitäten laden? ${updateNotice}${scopeNotice}`)) return;
       const nextManagement = restored.management ?? management ?? initialManagement();
       if (!nextManagement.roster?.length && management?.roster?.length) nextManagement.roster = management.roster;
@@ -569,7 +577,7 @@
       const start = shift(activity.start), end = shift(activity.end);
       if (activities.some(a => a.title === activity.title && a.start === start && a.end === end))
         return notify("Diese Aktivität existiert im Folgejahr bereits.");
-      const copy = validateActivity({ ...activity, id: crypto.randomUUID(), start, end, provisional: true, status: "planned" });
+      const copy = validateActivity({ ...activity,report:"", id: crypto.randomUUID(), start, end, provisional: true, status: "planned" });
       if (await persist([...activities, copy])) notify("Im Folgejahr vorgemerkt. Bitte Termin prüfen.");
     },
     healthy: () => storageHealthy && management !== null && !saving && !synchronizing,

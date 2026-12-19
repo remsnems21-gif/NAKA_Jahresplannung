@@ -62,6 +62,7 @@
     if (typeof value.time !== "string" || (value.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.time))) throw new Error("Ungültige Uhrzeit.");
     return {
       ...links(value), id: text(value.id, "ID", 100, true), title: text(value.title, "Aufgabe", 160, true),
+      changedOn: date(value.changedOn ?? ""), changedAfter: text(value.changedAfter ?? "", "Sitzungsbezug", 100),
       phase: status(value.phase ?? HV.phase(value), HV.phases),
       dueRule: status(value.dueRule ?? "", HV.offsets),
       result: text(value.result ?? "", "Ergebnis", 10000),
@@ -71,7 +72,8 @@
     };
   }
 
-  const TYPES = {board:"Vorstandssitzung", working:"Working Session"};
+  const J = window.NAKA_JOURNAL;
+  const TYPES = J.types;
   function people(values = []) {
     if (!Array.isArray(values) || values.length > 50) throw new Error("Ungültige Personenliste.");
     return [...new Set(values.map(name => text(name,"Person",180,true)))];
@@ -89,6 +91,10 @@
       id: text(value.id, "ID", 100, true), title: text(value.title, "Titel", 160, true),
       date: date(value.date), location: text(value.location, "Ort", 200),
       sessionType: status(value.sessionType ?? (/working[ -]*session/i.test(value.title) ? "working" : "board"), TYPES),
+      report: text(value.report ?? "", "Rückblick", 20000),
+      workStatus: status(value.workStatus ?? (value.final ? "done" : "planned"),J.statuses),
+      owner: text(value.owner ?? "", "Verantwortlich", 120), due: date(value.due ?? ""),
+      changedOn: date(value.changedOn ?? ""), changedAfter: text(value.changedAfter ?? "", "Sitzungsbezug", 100),
       present: people(value.present), scribes: people(value.scribes),
       participants: text(value.participants, "Teilnehmende", 2000),
       notes: text(value.notes, "Hinweise", 20000), minutes: text(value.minutes, "Protokoll", 200000),
@@ -221,15 +227,6 @@
       $("management-fields").append(wrapper);
     }
     if ($("management-owner")) $("management-owner").setAttribute("list","board-owners");
-    if ($("management-sessionType")) {
-      const type = $("management-sessionType"), title = $("management-title");
-      const range = $("management-planDays");
-      range.parentElement.hidden = type.value !== "board";
-      type.onchange = () => {
-        range.parentElement.hidden = type.value !== "board";
-        if (!title.value.trim() || Object.values(TYPES).includes(title.value)) title.value = TYPES[type.value];
-      };
-    }
     const roster = people([...(api.get().roster || []),...(values.present || []),...(values.scribes || [])]);
     const attendance = $("management-participants");
     if (attendance && roster.length) {
@@ -261,6 +258,47 @@
       attendance.parentElement.firstChild.textContent = "Weitere Teilnehmende / bisherige Angaben";
       attendance.rows = 2;
     }
+    const type = $("management-sessionType");
+    if (type) {
+      const title = $("management-title"), day = $("management-date");
+      const table = $("management-fields").querySelector(".attendance");
+      const hint = el("p","category-hint wide");
+      $("management-planDays").parentElement.after(hint);
+      function show(name,visible) {
+        const field = $("management-"+name);
+        field.parentElement.hidden = !visible;
+        field.disabled = !visible;
+      }
+      function adapt(change) {
+        const board = type.value === "board", task = type.value === "task";
+        if (change && (!title.value.trim() || Object.values(TYPES).includes(title.value))) title.value = task ? "" : TYPES[type.value];
+        if (!board && !day.value && !values.id) day.value = J.today();
+        day.required = !board;
+        hint.textContent = board ? "Vorstandssitzungen haben Traktanden und ein Protokoll." : task ? "Die Aufgabe erscheint in den Pendenzen. Das Datum des Eintrags bestimmt das nächste Vorstandsprotokoll." :
+          "Die Notiz und zugehörige Aufgaben erscheinen im nächsten Vorstandsprotokoll. Interne Hinweise bleiben hier.";
+        day.parentElement.firstChild.textContent = board ? "Sitzungsdatum" : "Datum des Eintrags";
+        title.placeholder = task ? "Was ist zu tun?" : "Thema";
+        type.parentElement.classList.toggle("wide",!board);
+        show("planDays",board);
+        show("workStatus",!board);
+        show("owner",!board);
+        show("due",task);
+        show("time",!task);
+        show("location",board || ["working","exchange"].includes(type.value));
+        show("participants",!task);
+        show("report",!board);
+        show("notes",board || Boolean(values.notes));
+        if (table) {
+          table.hidden = task;
+          table.classList.toggle("no-minutes",!board);
+          table.querySelector("legend").textContent = board ? "Teilnahme und Protokollführung" : "Beteiligte";
+        }
+        $("management-dialog-title").textContent = board ? (values.id ? "Sitzung bearbeiten" : "Sitzung planen")
+          : (values.id ? "Eintrag bearbeiten" : "Eintrag erfassen");
+      }
+      type.onchange = () => adapt(true);
+      adapt(false);
+    }
     submitEditor = async () => {
       const formData = new FormData($("management-form"));
       const data = Object.fromEntries(formData);
@@ -279,17 +317,22 @@
     $("management-fields").querySelector("input,textarea,select").focus();
   }
 
-  function editMeeting(kind, meeting = null, copy = null) {
-    const values = meeting || { planDays:"60", sessionType: "board", title: kind === "agms" ? "Nächste Hauptversammlung" : "Vorstandssitzung", date: "", location: "", participants: "", notes: "", minutes: "" };
+  function editMeeting(kind, meeting = null, copy = null, initialType = "board") {
+    const values = meeting || { planDays:"60", sessionType: initialType, workStatus:"planned", title: kind === "agms" ? "Nächste Hauptversammlung" : initialType === "task" ? "" : TYPES[initialType], date: "", location: "", participants: "", notes: "", minutes: "" };
     openEditor(kind === "agms" ? (meeting ? "HV bearbeiten" : "Hauptversammlung planen") : (meeting ? "Sitzung bearbeiten" : "Sitzung planen"), [
-      ...(kind === "meetings" ? [["sessionType","Sitzungsart","select",null,true,TYPES],["planDays","Termine ab Sitzung automatisch aufnehmen","select",null,true,HV.windows]] : []),
+      ...(kind === "meetings" ? [["sessionType","Kategorie","select",null,true,TYPES],["planDays","Termine ab Sitzung automatisch aufnehmen","select",null,true,HV.windows]] : []),
       ["title", "Titel", "text", 160, true], ["date", kind === "agms" ? "HV-Datum" : "Datum (optional)", "date"],
-      ["time", "Beginn", "time"], ["location", "Ort / Videokonferenz", "text", 200], ["participants", "Teilnehmende", "textarea", 2000],
-      ["notes", "Organisation / Hinweise", "textarea", 20000]
+      ["time", "Beginn", "time"], ["location", "Ort / Videokonferenz", "text", 200],
+      ...(kind === "meetings" ? [
+        ["workStatus","Stand","select",null,true,J.statuses],["owner","Verantwortlich","text",120],
+        ["due","Frist (optional)","date"],["report","Notiz für den Vorstand · Was wurde gemacht oder geplant?","textarea",20000]
+      ] : []),
+      ["participants", "Teilnehmende", "textarea", 2000],
+      ["notes", "Interne Hinweise", "textarea", 20000]
     ], values, async (data) => {
       const id = meeting?.id || crypto.randomUUID();
       const next = {
-        minutes: "", ...meeting, ...data, id, tasks: meeting?.tasks || (copy ? copy.tasks.map((task) => ({ title:task.title, group:task.group, time:task.time, decision:task.decision,
+        minutes:"", location:"", participants:"", notes:"", ...meeting, ...data, id, tasks: meeting?.tasks || (copy ? copy.tasks.map((task) => ({ title:task.title, group:task.group, time:task.time, decision:task.decision,
           phase:task.phase, dueRule:task.dueRule, owner:HV.template(copy) ? "" : task.owner, notes:"",
           id: crypto.randomUUID(), due: "", status: "planned" })) : [])
       };
@@ -299,17 +342,30 @@
         const moving = next.tasks.filter(t => t.dueRule && t.status !== "done");
         if (moving.length && !confirm("Mit dem HV-Datum ändern sich "+moving.length+" verknüpfte Fristen. Feste Termine bleiben erhalten. Fortfahren?")) return false;
       }
-      if (kind === "meetings" && !meeting) {
-        next.agenda = flow.defaults(next);
-      } else if (kind === "meetings" && meeting.sessionType !== data.sessionType &&
-        !meeting.agenda.some(p => p.result || p.state !== "open") && !meeting.tasks.length &&
-        !api.get().resolutions.some(r => r.meetingId === meeting.id) &&
-        confirm("Standardtraktanden der neuen Sitzungsart übernehmen? Die bisherige Traktandenliste wird ersetzt. Mit Abbrechen bleibt sie erhalten.")) {
-        next.agenda = flow.defaults(next);
+      if (kind === "meetings") {
+        if (meeting && meeting.sessionType !== next.sessionType &&
+            (J.formal(meeting) || J.formal(next) || next.sessionType === "task" || meeting.sessionType === "task") &&
+            (meeting.tasks.length || meeting.minutes || meeting.report || meeting.agenda.some(p => p.result || p.state !== "open") ||
+             api.get().resolutions.some(r => r.meetingId === meeting.id))) {
+          $("management-form-error").textContent = "Dieser Eintrag enthält bereits Ergebnisse oder Aufgaben. Bitte die bisherige Kategorie beibehalten oder einen neuen Eintrag anlegen.";
+          return false;
+        }
+        if (!meeting || (J.formal(next) && !J.formal(meeting))) next.agenda = flow.defaults(next);
+        if (!J.formal(next) && J.formal(meeting || next)) {
+          if (meeting.agenda.length && !confirm("Die vorbereitete Traktandenliste entfernen und als einfachen Eintrag führen?")) return false;
+          next.agenda = [];
+        }
+        if (next.sessionType === "task") {
+          next.present = [];
+          next.participants = "";
+          next.time = "";
+        }
+        if (!J.formal(next)) next.scribes = [];
       }
       if (!await updateMeeting(kind, next)) return false;
-      selected[kind] = id;
-      if (!meeting && kind === "meetings") flow.prepare(id);
+      // A quick edit from the board recap or pending list must retain its calling view.
+      if (!meeting || kind === "agms") selected[kind] = id;
+      if (kind === "meetings" && (!meeting || (selected[kind] === id && meeting.sessionType !== next.sessionType))) flow.prepare(id);
       if (!meeting && kind === "agms") flow.openAgm(id);
       refresh();
       return true;
@@ -318,20 +374,23 @@
 
   function editTask(kind, meeting, task = null, point = null, seed = {}) {
     const hv = kind === "agms";
+    if (!hv && meeting.sessionType === "task") return editMeeting("meetings",meeting);
+    const short = !hv && !J.formal(meeting);
     const initial = task || {group:point?.title.slice(0,80) || (hv ? "Vorbereitung" : "Nachverfolgung"),
       phase:"before",status:"planned",...seed};
     openEditor(task ? "Aufgabe bearbeiten" : "Aufgabe hinzufügen", [
-      ["title", "Aufgabe", "text", 160, true], ["group", "Bereich / Traktandum", "text", 80],
+      ["title", "Aufgabe", "text", 160, true], ["group", short ? "Bereich" : "Bereich / Traktandum", "text", 80],
       ...(hv ? [["phase","Abschnitt","select",null,true,HV.phases]] : []),
       ["owner", "Verantwortlich", "text", 120],
       ...(hv ? [["dueRule","Frist ab HV-Datum","select",null,false,HV.offsets]] : []),
       ["due", "Frist (optional)", "date"],
-      ["time", "Uhrzeit im Ablauf (optional)", "time"], ["status", "Status", "select", null, true, TASK_STATUS],
-      ["decision", "Abstimmung / Beschluss erforderlich", "checkbox"], ["notes", hv ? "Interne Hinweise / Sprechtext" : "Hinweise / Ergebnis / nächste Schritte", "textarea", 10000],
+      ...(short ? [] : [["time", "Uhrzeit im Ablauf (optional)", "time"],["decision", "Abstimmung / Beschluss erforderlich", "checkbox"]]),
+      ["status", "Status", "select", null, true, TASK_STATUS],
+      ["notes", hv ? "Interne Hinweise / Sprechtext" : "Ergebnis und nächste Schritte für das Protokoll", "textarea", 10000],
       ...(hv ? [["result","Ergebnis für das HV-Protokoll","textarea",10000]] : [])
     ], initial, (data) => {
       const current = api.get()[kind].find((item) => item.id === meeting.id);
-      const next = { ...task, ...data, meetingId:seed.meetingId || task?.meetingId, pointId: point?.id || task?.pointId, id: task?.id || crypto.randomUUID() };
+      const next = { time:"",decision:false,...task, ...data, meetingId:seed.meetingId || task?.meetingId, pointId: point?.id || task?.pointId, id: task?.id || crypto.randomUUID() };
       return updateMeeting(kind, { ...current, tasks: task ? current.tasks.map((item) => item.id === task.id ? next : item) : [...current.tasks, next] });
     });
     if (hv) {

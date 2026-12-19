@@ -2,6 +2,7 @@
 
 // Shared rules for the HV, meeting agendas, annual calendar and task list.
 window.NAKA_HV = (() => {
+  const J = window.NAKA_JOURNAL;
   const template = h => h.id === "agm-regiebuch-source" && !h.date;
   const today = () => new Date().toLocaleDateString("sv-SE");
   const phases = {before:"Vorbereitung", during:"Regiebuch", after:"Nachbereitung"};
@@ -98,6 +99,8 @@ window.NAKA_HV = (() => {
     for (const kind of ["meetings","agms"]) {
       for (const m of state[kind]) {
         if (kind === "agms" && template(m)) continue;
+        if (kind === "meetings" && m.sessionType === "task")
+          rows.push({kind,m,t:{id:m.id,title:m.title,due:m.due,owner:m.owner,status:m.workStatus,notes:m.report,group:"Aufgabe"}});
         for (const t of m.tasks) if (kind !== "agms" || isTask(t)) rows.push({kind,m,t});
         if (kind === "agms") for (const a of activities(state,items,m)) {
           rows.push({kind:"activities",m,a,t:{id:"plan:"+a.id,title:a.title,due:a.end,owner:a.owner,
@@ -115,9 +118,10 @@ window.NAKA_HV = (() => {
     for (const kind of ["meetings","agms"]) for (const m of state[kind]) {
       const hv = kind === "agms";
       if (hv && template(m)) continue;
-      if (m.date) rows.push({title:m.title,start:m.date,end:m.date,type:"fixed",owner:"",
-        category:hv ? "HV" : m.sessionType === "working" ? "Working Session" : "Vorstandssitzung",
-        status:m.final ? "done" : "planned",source:{kind,m}});
+      const day = m.sessionType === "task" && m.due || m.date;
+      if (day) rows.push({title:m.title,start:day,end:day,type:"fixed",owner:m.owner,
+        category:hv ? "HV" : J.types[m.sessionType],
+        status:m.final ? "done" : hv || J.formal(m) ? "planned" : m.workStatus,source:{kind,m}});
       for (const t of m.tasks) if (t.due && (!hv || isTask(t))) rows.push({
         title:t.title,start:t.due,end:t.due,type:"fixed",owner:t.owner,category:hv ? "HV" : "Pendenzen",
         status:t.status,source:{kind,m,t}});

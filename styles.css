@@ -140,3 +140,31 @@ dialog{border:1px solid #dce5df;border-radius:13px;padding:29px;width:min(560px,
  #section-agm .flow-card{margin:10px 0}
 }
 @media print{.hv-tabs{position:static}}
+
+/* Sitzungen und kurze Einträge */
+#management-fields [hidden]{display:none!important}
+#management-fields .attendance.no-minutes .attendance-row>:last-child{display:none}
+.attendance.no-minutes .attendance-row{grid-template-columns:minmax(0,1fr) 84px}
+#management-fields .category-hint{grid-column:1/-1;margin:0 0 12px;color:#3c5f54;font-size:14px;line-height:1.45}
+.session-picker{margin-bottom:16px}
+.session-picker select{min-width:0;text-overflow:ellipsis}
+.session-picker select:last-child{flex:1}
+#activity-report{width:100%;font:inherit;resize:vertical;padding:10px;border:1px solid #cadbd3;border-radius:8px}
+.flow-hero .hero-report{color:white;text-decoration:underline;text-underline-offset:4px}
+.work-entry h2{margin:12px 0 6px;overflow-wrap:anywhere}
+.journal-report,.journal-target{border-radius:10px;margin:16px 0;background:#eff7f4;border:1px solid #cde5da;overflow-wrap:anywhere}
+.journal-target{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:8px 14px;font-size:14px}
+.journal-report summary{font-weight:650;cursor:pointer;padding:15px;color:#155944}
+.journal-report>p{font-size:14px;margin:0 15px 16px;color:#46635a}
+.journal-report article{padding:15px;display:grid;grid-template-columns:96px minmax(0,1fr);gap:5px 12px;border-top:1px solid #cde5da;background:#ffffffab;line-height:1.45}
+.journal-title{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;justify-content:space-between}
+.journal-report .journal-title .flow-link{min-height:0;padding:0;font-size:13px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.journal-report time{font-size:14px;color:#476459;font-variant-numeric:tabular-nums}
+.journal-report article small,.journal-report article p{grid-column:2;margin:0}
+.journal-report article small{font-size:14px;color:#536b63}
+@media(max-width:640px){
+ .session-picker select,.session-picker select:last-child{flex:1 1 100%;width:100%}
+ .journal-report article{display:block}
+ .journal-report article>*{display:block;margin-bottom:4px}
+ .journal-report article .journal-title{display:flex}
+}

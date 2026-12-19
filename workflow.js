@@ -2,6 +2,8 @@
 
 window.createWorkflow = function ({api, el, button, heading, displayDate: date, selected, editMeeting,
   editTask, editResolution, updateMeeting, commit, openEditor, refresh, taskTable, TASK_STATUS}) {
+  const J = window.NAKA_JOURNAL;
+  let category = "";
   const HV = window.NAKA_HV;
   const $ = id => document.getElementById(id);
   const today = () => new Date().toLocaleDateString("sv-SE");
@@ -11,7 +13,7 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
   const typeOf = m => m.sessionType || "board";
   const sameType = (a,b) => typeOf(a) === typeOf(b);
   function caption(m) {
-    const type = typeOf(m) === "working" ? "Working Session" : "Vorstandssitzung";
+    const type = J.types[typeOf(m)];
     return m.title.toLowerCase().includes(type.toLowerCase()) ? m.title : type + " · " + m.title;
   }
   function attendance(m) {
@@ -58,6 +60,8 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
       .sort((a,b) => a.start.localeCompare(b.start));
   };
   const allTasks = () => HV.tasks(api.get(),api.activities());
+  const relevantTasks = m => allTasks().filter(entry => entry.kind !== "meetings" || !entry.m.date ||
+    !m.date || J.sequence(entry.m) <= J.sequence(m));
   const late = t => t.status !== "done" && t.due && t.due < today();
   let mode = "prepare", index = 0, days = 60, taskFilter = "open", view = "year";
   let taskScope = "", taskQuery = "";
@@ -88,7 +92,7 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
   function showTask(box,entry) {
     const {m,t} = entry;
     const title = el("div");
-    title.append(link(t.title,() => editEntry(entry)),el("small","",m.title+" · "+date(m.date)+(entry.a ? " · Jahresplan" : "")));
+    title.append(link(t.title,() => editEntry(entry)),el("small","",(m.sessionType === "task" ? "Aufgabe" : m.title)+" · "+date(m.date)+(entry.a ? " · Jahresplan" : "")));
     row(box,title,owner(t.owner),el("span",late(t) ? "attention" : "",date(t.due)),
       el("strong",late(t) ? "attention" : "",late(t) ? "Überfällig" : TASK_STATUS[t.status]));
   }
@@ -112,7 +116,7 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
     });
     const state = m.final ? "Protokoll" : "Entwurf";
     const paragraphs = content.split(/\r?\n/).map((line,i) => {
-      const section = /^(Traktanden|Pendenzen|Beschlüsse|Nächste Sitzung:.*)$/.test(line);
+      const section = /^(Rückblick.*|Traktanden|Pendenzen|Beschlüsse|Nächste Sitzung:.*)$/.test(line);
       const style = i === 0 ? "\\b\\fs36" : section ? "\\sb280\\b\\fs28" :
         /^\d+\. /.test(line) ? "\\sb160\\b\\fs23" : "\\fs22";
       return "{\\pard\\sa90" + style + " " + escape(line) + "\\par}";
@@ -158,7 +162,8 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
 
   function tasks(panel) {
     panel.replaceChildren();
-    heading(panel,"Pendenzen","Aufgaben aus Vorstand und Hauptversammlung, nach Frist sortiert.",[
+    heading(panel,"Pendenzen","Aufgaben aus Sitzungen, Aktivitäten und HV, nach Frist sortiert.",[
+      primary("+ Aufgabe",() => editMeeting("meetings",null,null,"task")),
       choice("Status",Object.entries({open:"Alle offenen",late:"Überfällig",...TASK_STATUS,all:"Alle Aufgaben"}),taskFilter,
         v => { taskFilter = v; refresh(); })]);
     const box = card(panel);
@@ -167,8 +172,7 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
     query.type = "search";
     query.setAttribute("aria-label",query.placeholder);
     query.value = taskQuery;
-    const scope = choice("Herkunft",[["","Alle Bereiche"],["agms","Hauptversammlung"],["board","Vorstandssitzungen"],
-      ["working","Working Sessions"]],taskScope,v => {taskScope=v; refresh();});
+    const scope = choice("Herkunft",[["","Alle Bereiche"],["agms","Hauptversammlung"],...Object.entries(J.types)],taskScope,v => {taskScope=v; refresh();});
     const visible = () => rows.filter((_,i) => !lines[i].hidden);
     box.append(actions(scope,query,button("Auswahl als CSV",() => exportTasks(visible()))));
     const rows = allTasks().filter(({kind,m}) => !taskScope || (kind === "meetings" ? typeOf(m) : "agms") === taskScope)
@@ -188,14 +192,34 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
   function home(panel) {
     panel.replaceChildren();
     heading(panel,"Mein Vorstand",new Date().toLocaleDateString("de-CH",{dateStyle:"full"}),[
+      button("+ Eintrag",() => editMeeting("meetings",null,null,"working")),
       button("+ Sitzung planen",() => editMeeting("meetings"))]);
-    const m = next();
+    const m = next("board");
     const hero = card(panel,null,"flow-hero");
-    hero.append(el("div","eyebrow","NÄCHSTE SITZUNG"),el("h2","",m ? caption(m) : "Noch keine Sitzung geplant"));
+    hero.append(el("div","eyebrow","NÄCHSTE VORSTANDSSITZUNG"),el("h2","",m ? caption(m) : "Noch keine Sitzung geplant"));
     if (m) {
       hero.append(el("p","",[date(m.date),m.time,m.location,m.agenda.length+" Traktanden"].filter(Boolean).join("  ·  ")),
         actions(button("Sitzung vorbereiten",() => prepare(m.id)),primary("Sitzung starten",() => prepare(m.id,"live"))));
     } else hero.append(primary("Sitzung anlegen",() => editMeeting("meetings")));
+    if (m) {
+      const count = reportFor(m).rows.length;
+      const label = count ? "Protokoll mit Rückblick · "+count+(count === 1 ? " Eintrag" : " Einträge") : "Protokoll mit Rückblick";
+      hero.append(button(label,() => prepare(m.id,"review"),"text-button hero-report"));
+    }
+    const outstanding = meetings().filter(x => J.formal(x) && !x.final && x.date && x.date < today());
+    if (outstanding.length) {
+      const missing = card(panel,"Offene Vorstandsprotokolle");
+      for (const x of outstanding) missing.append(link(date(x.date)+" · "+x.title+" →",() => prepare(x.id,"review")));
+    }
+    const work = meetings().filter(x => !J.formal(x));
+    if (work.length) {
+      const recent = card(panel,"Zwischen den Sitzungen");
+      const upcoming = work.filter(x => x.date >= today() && x.workStatus !== "done").slice(0,3);
+      const past = work.filter(x => !upcoming.includes(x) && (!x.date || x.date <= today())).reverse().slice(0,3);
+      for (const entry of [...upcoming,...past]) row(recent,link(caption(entry),() => prepare(entry.id)),
+        date(entry.date),entry.owner || "",J.statuses[entry.workStatus]);
+      recent.append(link("Aktivität erfassen →",() => editMeeting("meetings",null,null,"activity")));
+    }
     const open = allTasks().filter(({t}) => t.status !== "done");
     const soon = upcoming(today(),60,true);
     const stats = el("div","flow-stats");
@@ -253,8 +277,7 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
     return result;
   };
   function defaults(m) {
-    if (typeOf(m) === "working") return [point("Ziel und Teilnehmende"),
-      ...suggestions({...m,agenda:[]}).filter(p => p.originId),point("Arbeitspunkte"),point("Ergebnisse und nächste Schritte")];
+    if (typeOf(m) !== "board") return [];
     return [point("Begrüssung und Anwesenheit"),point("Letztes Protokoll genehmigen"),point("Offene Pendenzen"),
       ...suggestions({...m,agenda:[]}).filter(p => p.originId || p.agmId),point("Anstehende Entscheide"),point("Weitere Geschäfte"),point("Nächste Sitzung")];
   }
@@ -394,6 +417,7 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
   const resolutions = m => api.get().resolutions.filter(r => r.meetingId === m.id);
   function setup(panel,m) {
     const box = card(panel,"Traktanden");
+    showReport(box,m);
     box.append(actions(primary("Sitzung starten",() => { mode="live"; index=Math.max(0,m.agenda.findIndex(p => p.state === "open")); refresh(); }),
       button("+ Traktandum",() => editPoint(m)),button("Sitzung bearbeiten",() => editMeeting("meetings",m)),
       button("Zum Protokoll",() => {mode="review"; refresh();})));
@@ -464,9 +488,12 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
       if (hv) agmOverview(box,hv,p);
       else box.append("Diese Hauptversammlung wurde entfernt.");
     }
-    if (index === 0) box.append(el("p","preserve-lines",attendance(m)));
+    if (index === 0) {
+      box.append(el("p","preserve-lines",attendance(m)));
+      showReport(box,m);
+    }
     if (p.title === "Offene Pendenzen") {
-      const entries = allTasks().filter(({t}) => t.status !== "done");
+      const entries = relevantTasks(m).filter(({t}) => t.status !== "done");
       const list = el("details","user-guide");
       list.append(el("summary","",entries.length+" offene Aufgaben anzeigen"));
       for (const entry of entries) {
@@ -518,12 +545,13 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
     });
   }
   function minutes(m) {
+    const report = reportFor(m);
     const lines = [caption(m),"Datum: "+date(m.date)+(m.time ? " · "+m.time+" Uhr" : ""),
       "Ort / Durchführung: "+(m.location || "–"),attendance(m),"","Traktanden"];
     const tasks = new Map(m.tasks.map(t => [t.id,t]));
     for (const {t} of allTasks()) if (t.meetingId === m.id) tasks.set(t.id,t);
     if (m.agenda.some(p => p.title === "Offene Pendenzen")) {
-      for (const {t} of allTasks()) if (t.status !== "done") tasks.set(t.id,t);
+      for (const {t} of relevantTasks(m)) if (t.status !== "done") tasks.set(t.id,t);
     }
     m.agenda.forEach((p,i) => {
       lines.push("",(i+1)+". "+p.title+" · "+stateLabel[p.state],p.result);
@@ -540,7 +568,15 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
     lines.push("","Beschlüsse");
     for (const r of resolutions(m)) lines.push(r.title+" – "+r.text);
     lines.push("","Pendenzen");
-    for (const t of tasks.values()) lines.push([t.title,t.owner || "Zuständigkeit offen",date(t.due),TASK_STATUS[t.status]].join(" · "));
+    let inReport = 0;
+    for (const t of tasks.values()) {
+      if (report.keys.has("task:"+t.id) || report.keys.has("entry:"+t.id) || report.keys.has(t.id)) {
+        if (t.status !== "done") inReport++;
+        continue;
+      }
+      lines.push([t.title,t.owner || "Zuständigkeit offen",date(t.due),TASK_STATUS[t.status]].join(" · "));
+    }
+    if (inReport) lines.push("Weitere Angaben zu den Aufgaben stehen im Rückblick.");
     lines.push("","Nächste Sitzung: "+date(m.nextDate));
     return lines.join("\n");
   }
@@ -555,21 +591,23 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
       box.append(button("Word-Export (RTF)",() => exportMinutes(m,m.final)),button("Drucken / PDF",() => print(m.final)),el("p","preserve-lines",m.final));
       return;
     }
+    showReport(box,m,true);
     const input = editor(box,"Protokollentwurf",m.minutes || minutes(m),minutes => ({minutes}),200000);
-    box.append(el("p","","Nach Änderungen an Traktanden oder Aufgaben den Entwurf neu erstellen. Eigene Textänderungen vorher sichern."));
+    box.append(el("p","","Der Rückblick aktualisiert sich separat. «Neu erstellen» ersetzt den bearbeiteten Text durch die aktuellen Sitzungsergebnisse."));
     box.append(actions(guarded("Zur Vorbereitung",() => {mode="prepare"; refresh();}),
       guarded("Neu erstellen",meeting => {
         if (confirm("Entwurf mit den aktuellen Sitzungsergebnissen ersetzen?")) save({minutes:minutes(meeting)});
-      }),guarded("Word-Export (RTF)",meeting => exportMinutes(meeting,input.value)),guarded("Drucken / PDF",() => print(input.value)),
+      }),guarded("Word-Export (RTF)",meeting => exportMinutes(meeting,J.combine(input.value,reportFor(meeting)))),guarded("Drucken / PDF",meeting => print(J.combine(input.value,reportFor(meeting)))),
       guarded("Protokoll abschliessen",async meeting => {
+        if (!meeting.date) return api.notify("Vor dem Abschluss bitte das Sitzungsdatum eintragen.");
         if (!input.value.trim()) return api.notify("Bitte Protokoll ausfüllen.");
         const open = meeting.agenda.filter(p => p.state === "open").length;
         if (!confirm((open ? open+" unbehandelte Traktanden. " : "")+"Protokoll dauerhaft abschliessen?")) return;
-        const final = input.value.trim();
+        const final = J.combine(input.value,reportFor(meeting));
         const state = api.get();
         const updated = state.meetings.map(x => x.id === meeting.id ? {...meeting,final,minutes:""} : x);
         if (meeting.nextDate && !updated.some(x => sameType(x,meeting) && x.date === meeting.nextDate)) {
-          const draft = {id:crypto.randomUUID(),planDays:meeting.planDays,sessionType:typeOf(meeting),title:typeOf(meeting) === "working" ? meeting.title : "Vorstandssitzung",date:meeting.nextDate,location:"",participants:"",notes:"",minutes:"",tasks:[]};
+          const draft = {id:crypto.randomUUID(),planDays:meeting.planDays,sessionType:typeOf(meeting),title:"Vorstandssitzung",date:meeting.nextDate,location:"",participants:"",notes:"",minutes:"",tasks:[]};
           draft.agenda = defaults(draft);
           updated.push(draft);
         }
@@ -586,19 +624,133 @@ window.createWorkflow = function ({api, el, button, heading, displayDate: date, 
       },"button primary")));
   }
 
+  function reportFor(m) {
+    return J.collect(api.get(),api.activities(),m);
+  }
+
+  let openedReport = "";
+  function showReport(box,m,expand=false) {
+    const report = reportFor(m);
+    if (!m.date) {
+      box.append(el("p","attention","Bitte das Sitzungsdatum festlegen, damit der Rückblick zugeordnet werden kann."));
+      return;
+    }
+    const list = el("details","journal-report");
+    list.open = (expand || openedReport === m.id) && report.rows.length>0;
+    list.ontoggle = () => {
+      if (list.isConnected) openedReport = list.open ? m.id : "";
+    };
+    list.append(el("summary","",report.title+" · "+report.rows.length+(report.rows.length === 1 ? " Eintrag" : " Einträge")));
+    list.append(el("p","",report.rows.length ?
+      "Dieser Abschnitt wird automatisch in den Ausdruck, den Word-Export und das abgeschlossene Protokoll übernommen." :
+      "Für diesen Zeitraum liegen noch keine Einträge vor."));
+    for (const item of report.rows) {
+      const article = el("article");
+      const title = el("div","journal-title");
+      title.append(el("strong","",item.label));
+      const source = item.source;
+      if (source.a || source.t || !source.m.final) {
+        const edit = guarded("Bearbeiten",() => {
+          if (source.a || source.t) editEntry(source);
+          else editMeeting("meetings",source.m);
+        },"flow-link");
+        edit.setAttribute("aria-label",item.label+" bearbeiten");
+        title.append(edit);
+      }
+      article.append(el("time","",date(item.day)),title);
+      if (item.detail) article.append(el("small","",item.detail));
+      if (item.body) article.append(el("p","preserve-lines",item.body));
+      list.append(article);
+    }
+    box.append(list);
+  }
+
+  function logEntry(panel,m) {
+    const box = card(panel,null,"work-entry");
+    box.append(actions(el("strong","eyebrow",J.types[m.sessionType]),el("span","management-badge",J.statuses[m.workStatus])),
+      el("h2","",m.title),el("p","",[m.owner,J.people(m),m.location,m.due && "Frist "+date(m.due)].filter(Boolean).join(" · ")));
+    if (m.final) {
+      box.append(el("p","preserve-lines",m.final),button("Drucken / PDF",() => print(m.final)));
+      return;
+    }
+    const target = J.destination(api.get(),m);
+    const note = el("div","journal-target");
+    if (!m.date) note.append("Für die automatische Zuordnung fehlt das Datum.");
+    else if (target) note.append("Im Rückblick der nächsten Vorstandssitzung",guarded(date(target.date)+" →",() => prepare(target.id,"review"),"flow-link"));
+    else if (J.boards(api.get()).some(b => b.final && J.sequence(b) >= J.sequence(m)))
+      note.append("Der damalige Sitzungszeitraum ist abgeschlossen. Neue Änderungen erscheinen im nächsten offenen Vorstandsprotokoll.");
+    else note.append("Wird im Rückblick berücksichtigt, sobald die nächste Vorstandssitzung ein Datum hat.");
+    box.append(note);
+    const controls = actions(guarded("Eintrag bearbeiten",entry => editMeeting("meetings",entry)));
+    if (m.workStatus !== "done") controls.append(guarded("Als erledigt markieren",() => save({workStatus:"done"}),"button primary"));
+    box.append(controls);
+    editor(box,"Notiz für den Vorstand",m.report,report => ({report}),20000);
+    const previous = [m.notes,J.legacy(m),m.minutes].filter(Boolean).join("\n");
+    if (previous) {
+      const details = el("details","journal-report");
+      details.append(el("summary","","Bisherige Angaben und interne Hinweise"),el("p","preserve-lines",previous));
+      box.append(details);
+    }
+    for (const r of resolutions(m)) box.append(guarded(r.title,() => editResolution(r),"flow-link"));
+    if (m.sessionType !== "task") {
+      const jobs = card(panel,"Aufgaben");
+      jobs.append(guarded("+ Aufgabe",entry => editTask("meetings",entry),"button primary"));
+      for (const t of m.tasks) row(jobs,
+        guarded(t.title,entry => editTask("meetings",entry,t),"flow-link"),
+        owner(t.owner),date(t.due),TASK_STATUS[t.status],
+        guarded("Entfernen",entry => {
+          if (confirm("Aufgabe «"+t.title+"» entfernen?")) save({tasks:entry.tasks.filter(x => x.id !== t.id)});
+        },"text-button"));
+    }
+    panel.append(guarded("Eintrag löschen",entry => {
+      if (confirm("«"+entry.title+"» und zugehörige Aufgaben löschen? Abgeschlossene Protokolle bleiben erhalten."))
+        commit({...api.get(),meetings:api.get().meetings.filter(x => x.id !== entry.id)});
+    },"text-button danger"));
+  }
+
   function board(panel) {
     panel.replaceChildren();
     const items = meetings();
-    if (!current()) { selected.meetings = (next() || items.at(-1))?.id; mode="prepare"; }
+    if (!current()) { selected.meetings = (next("board") || items.at(-1))?.id; mode="prepare"; }
     const m = current();
     if (m?.final) mode="review";
-    if (mode === "live" && !m?.agenda.length) mode="prepare";
-    heading(panel,mode === "live" ? caption(m) : "Sitzungen",m ? [date(m.date),m.time,m.location].filter(Boolean).join(" · ") : "Die erste Sitzung mit Standardtraktanden anlegen.",
-      mode === "live" ? [] : [guarded("+ Sitzung planen",() => editMeeting("meetings"),"button primary")]);
+    if (mode === "live" && (!m?.agenda.length || !J.formal(m))) mode="prepare";
+    heading(panel,mode === "live" ? caption(m) : "Sitzungen & Aktivitäten",
+      m ? [date(m.date),m.time,m.location].filter(Boolean).join(" · ") : "Vorstandssitzung planen oder einen kurzen Eintrag erfassen.",
+      mode === "live" ? [] : [guarded("+ Eintrag",() => editMeeting("meetings",null,null,"working")),
+        guarded("+ Sitzung planen",() => editMeeting("meetings"),"button primary")]);
     if (!m) return;
-    if (mode !== "live") panel.append(choice("Sitzung auswählen",items.map(x => [x.id,date(x.date)+" · "+caption(x)+(x.final ? " · abgeschlossen" : "")]),m.id,
-      async id => { if (await flush()) prepare(id); else panel.querySelector("select").value = m.id; }));
-    if (mode === "live") live(panel,m);
+    if (mode !== "live") {
+      const nav = actions();
+      nav.classList.add("session-picker");
+      const selector = choice("Sitzung auswählen",[],m.id,async id => {
+        if (await flush()) { selected.meetings=id; mode="prepare"; index=0; refresh(); }
+        else selector.value=m.id;
+      });
+      function options() {
+        selector.replaceChildren();
+        for (const x of items.filter(x => !category || typeOf(x) === category)) {
+          const state = x.final ? "abgeschlossen" : J.formal(x) ? "Protokoll offen" : J.statuses[x.workStatus];
+          selector.add(new Option([date(x.date),caption(x),state].join(" · "),x.id));
+        }
+        selector.value = m.id;
+      }
+      if (category && category !== typeOf(m)) category="";
+      const filters = choice("Kategorie filtern",[["","Alle Kategorien"],...Object.entries(J.types).filter(([k]) => items.some(x => typeOf(x)===k))],
+        category,async key => {
+          if (!await flush()) {filters.value=category;return;}
+          category=key;
+          if (key && key!==typeOf(m)) {
+            selected.meetings=meetings().filter(x => typeOf(x)===key).at(-1).id;
+            mode="prepare"; index=0; refresh();
+          } else options();
+        });
+      options();
+      nav.append(filters,selector);
+      panel.append(nav);
+    }
+    if (!J.formal(m)) logEntry(panel,m);
+    else if (mode === "live") live(panel,m);
     else if (mode === "review") review(panel,m);
     else setup(panel,m);
   }

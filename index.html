@@ -6,14 +6,15 @@
   <meta name="theme-color" content="#153a35">
   <title>NAKA · Planung & Organisation</title>
   <meta name="referrer" content="no-referrer">
-  <link rel="stylesheet" href="styles.css?v=20261112-7">
-  <script src="template-activities.js?v=20261112-7" defer></script>
-  <script src="management-data.js?v=20261112-7" defer></script>
-  <script src="cloud.js?v=20261112-7" defer></script>
-  <script src="hv.js?v=20261112-7" defer></script>
-  <script src="workflow.js?v=20261112-7" defer></script>
-  <script src="management.js?v=20261112-7" defer></script>
-  <script src="app.js?v=20261112-7" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261112-8">
+  <script src="template-activities.js?v=20261112-8" defer></script>
+  <script src="management-data.js?v=20261112-8" defer></script>
+  <script src="cloud.js?v=20261112-8" defer></script>
+  <script src="journal.js?v=20261112-8" defer></script>
+  <script src="hv.js?v=20261112-8" defer></script>
+  <script src="workflow.js?v=20261112-8" defer></script>
+  <script src="management.js?v=20261112-8" defer></script>
+  <script src="app.js?v=20261112-8" defer></script>
 </head>
 <body>
   <section id="auth-panel" class="auth-panel" hidden aria-labelledby="auth-title">
@@ -126,7 +127,7 @@
       <section id="section-resolutions" aria-label="Beschlussliste" hidden></section>
       <section id="section-board" aria-label="Vorstandssitzungen" hidden></section>
       <section class="bottom-bar"><div><svg><use href="#i-check"/></svg><span id="save-status" role="status">Änderungen werden automatisch lokal gespeichert.</span></div><details><summary>Einstellungen &amp; Sicherung</summary><div class="backup-actions"><button id="add-templates" class="text-button"><svg><use href="#i-calendar"/></svg>Vorlagen hinzufügen</button><button id="import" class="text-button"><svg><use href="#i-upload"/></svg>Backup laden</button><button id="export" class="text-button"><svg><use href="#i-download"/></svg>Gesamtbackup exportieren</button></div></details></section>
-      <p class="storage-hint">App-Version 2026.11.12.7 · <span id="storage-description">Alle Bereiche werden lokal in diesem Browser gespeichert. Regelmäßig ein Gesamtbackup exportieren, bevor Sie Browserdaten löschen oder das Gerät wechseln.</span></p>
+      <p class="storage-hint">App-Version 2026.11.12.8 · <span id="storage-description">Alle Bereiche werden lokal in diesem Browser gespeichert. Regelmäßig ein Gesamtbackup exportieren, bevor Sie Browserdaten löschen oder das Gerät wechseln.</span></p>
     </div>
   </main>
 
@@ -140,6 +141,7 @@
       <div class="form-grid"><label>Planungstyp<select id="activity-type" name="type"><option value="fixed">Fixpunkt</option><option value="phase">Handlungsphase</option><option value="approximate">Ungefährer Termin</option><option value="ongoing">Laufend</option></select></label><label>Status<select id="activity-status" name="status"><option value="planned">Geplant</option><option value="active">In Bearbeitung</option><option value="done">Abgeschlossen</option></select></label></div>
       <p class="form-help">Fixpunkte markieren einen einzelnen Tag. Zeiträume können über den Jahreswechsel hinausgehen.</p>
       <label class="checkbox-label"><input id="activity-provisional" type="checkbox">Termin vorläufig – prüfen</label>
+      <label>Ergebnis für den Vorstand (optional)<textarea id="activity-report" name="report" rows="3" maxlength="10000"></textarea></label>
       <p id="form-error" class="form-error" role="alert"></p>
       <div class="dialog-footer"><button type="button" id="cancel-dialog" class="button secondary">Abbrechen</button><button type="submit" class="button primary">Aktivität speichern</button></div>
     </form>

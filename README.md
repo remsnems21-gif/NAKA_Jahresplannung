@@ -1,13 +1,13 @@
 # NAKA Planung & Organisation
 
-Two modes are available in version **2026.11.12.7**:
+Two modes are available in version **2026.11.12.8**:
 
 - **Offline:** Open the root `index.html` directly as a local file in Edge, Chrome or Firefox. No installation, server, account or internet connection is required. Keep the original local catalogs with the app.
 - **Shared website:** Build and publish the clean `dist` frontend. Supabase provides email/password login and a private shared database. Internet access is required; team data and login tokens are kept in memory, not browser storage. Reloading requires signing in again.
 
 See [Supabase and GitHub Pages setup](#supabase-and-github-pages-setup) before publishing. Do not publish the workspace root or the internal source documents.
 
-The German interface includes **Übersicht**, **Jahresplanung**, **Sitzungen**, **Pendenzen**, **Beschlüsse** and **Hauptversammlung**. Keep index.html, styles.css, app.js, hv.js, workflow.js, management.js and cloud.js together. Optional private catalogs template-activities.js and management-data.js are excluded from the web build. Without them a new offline workspace starts empty.
+The German interface includes **Übersicht**, **Jahresplanung**, **Sitzungen**, **Pendenzen**, **Beschlüsse** and **Hauptversammlung**. Keep index.html, styles.css, app.js, journal.js, hv.js, workflow.js, management.js and cloud.js together. Optional private catalogs template-activities.js and management-data.js are excluded from the web build. Without them a new offline workspace starts empty.
 
 **Before upgrading**, export a Gesamtbackup from the existing app and close older tabs for all team members. Legacy v1 backups are accepted. Older software would discard new fields on save. The shared database still uses the existing version 1 payload and revision checks. No SQL migration is needed.
 
@@ -22,7 +22,7 @@ With the private catalogs on first launch, the app adds 36 template entries for 
 
 The catalog contains only blue fixed dates and green action phases. Full-year, purple **Laufend** and yellow **Ungefährer Termin** entries were removed previously. All 84 remaining newsletter-related entries have now also been removed: 68 detailed newsletter tasks and 16 newsletter/newsflash preparation, translation and dispatch phases from annual planning. The original workbook files remain unchanged.
 
-App version **2026.11.12.7** retains the existing one-time planner updates. Cleanup revision 2 removes newsletter/newsflash entries identified by their title, area or original generated newsletter ID, including renamed imported tasks. Unrelated personal activities, retained edits, deletions and import history remain intact. The earlier purple/yellow/full-year cleanup runs only when upgrading a plan older than revision 1, so deliberate edits made after that update are preserved. Cleanup history is included in backups; old backups receive the appropriate updates with a removal count shown before confirmation.
+App version **2026.11.12.8** retains the existing one-time planner updates. Cleanup revision 2 removes newsletter/newsflash entries identified by their title, area or original generated newsletter ID, including renamed imported tasks. Unrelated personal activities, retained edits, deletions and import history remain intact. The earlier purple/yellow/full-year cleanup runs only when upgrading a plan older than revision 1, so deliberate edits made after that update are preserved. Cleanup history is included in backups; old backups receive the appropriate updates with a removal count shown before confirmation.
 
 For another selected year, choose **Vorlagen hinzufügen**. Each year is imported only once: reloading or pressing the button again does not restore deleted entries or overwrite edits. This import history is included in backups.
 
@@ -70,25 +70,39 @@ Search full text/references/notes, filter by topic or validity, and add, edit or
 
 ## Vorstandssitzungen
 
-Use Übersicht → Sitzung planen to create an agenda. Under Vorschläge, choose the date range and add individual pending tasks or activities. In Jahresplanung switch between chart, month, list and upcoming activities. Copies for the following year need confirmation of dates. Linked tasks remain in their original meeting.
+Unter **Übersicht → + Sitzung planen** wird eine Vorstandssitzung mit Traktanden und Protokoll angelegt. Die Übersicht erinnert an vergangene Vorstandssitzungen, deren Protokoll noch offen ist. Vor dem Abschluss muss ein Datum gesetzt sein.
 
-One person leads the session. Start it, record results, add tasks or decisions and advance or defer each point. Wait for the save indicator. If a team write conflicts, copy the unsaved text before reloading team data. A review draft can be edited or regenerated. Regeneration replaces manual changes. Completing the minutes freezes a text snapshot. Print it with the browser PDF option. A next date creates a meeting if needed. Deferred items carry forward.
+Eine Person führt durch die Traktanden und erfasst Ergebnisse, Aufgaben und Beschlüsse. Bei **Vertagen** wird der Punkt in die nächste Vorstandssitzung übernommen. Ein festgelegter Folgetermin wird beim Abschluss angelegt, sofern er noch fehlt. Nach dem Schreiben auf die Speicheranzeige achten. Bei einem Konflikt den ungesicherten Text vor dem Neuladen kopieren.
 
-Run `python tests/workflow.py` with Chromium and Python Playwright installed. It uses synthetic data, local routes and a simulated offline protocol, then runs the mock connector suite.
+### Zwischen den Vorstandssitzungen
 
-### Sitzungsart und Anwesenheit
+- Unter **+ Eintrag** eine Working Session, ein kleines Treffen, Sekretariatsarbeit oder eine weitere Aktivität erfassen. Datum, Beteiligte, Stand und eine kurze Notiz genügen. Zugehörige Aufgaben lassen sich direkt ergänzen. Es gibt keine Traktanden und keinen eigenen Protokollabschluss. Ergebnisse älterer Working Sessions bleiben erhalten.
+- Unter **Pendenzen → + Aufgabe** eine einzelne Aufgabe anlegen. Das Datum des Eintrags bestimmt den Rückblick. Die Frist steuert die Pendenzenliste und den Jahreskalender.
+- In der **Jahresplanung** bei einer Aktivität das Ergebnis für den Vorstand festhalten. Beim Kopieren ins Folgejahr beginnt die neue Planung ohne das Vorjahresergebnis.
 
-Unter **Sitzungen → Sitzung planen** zwischen Vorstandssitzung und Working Session wählen. Bei einer Working Session werden drei kurze Traktanden angelegt. Weitere Termine und Aufgaben sind unter Vorschläge verfügbar. Vertagungen und Folgetermine bleiben bei derselben Sitzungsart.
+### Automatischer Rückblick
 
-Bei noch nicht bearbeiteten Vorstandssitzungen wird der nächste HV-Termin als Traktandum verknüpft. Offene Jahresplanaktivitäten im gewählten Zeitraum werden automatisch ergänzt, auch wenn sie nach der Sitzungsvorbereitung eingetragen wurden. Die Voreinstellung beträgt 60 Tage ab Sitzung. **Nur manuell** schaltet die automatische Übernahme der Jahresplanaktivitäten aus. Entfernte Traktanden bleiben als Vorschläge verfügbar. Bei Working Sessions werden keine zusätzlichen Jahresplantraktanden automatisch eingefügt.
+**Protokoll mit Rückblick** zeigt die Einträge nach der letzten datierten Vorstandssitzung bis und mit der gewählten Sitzung. Eine Working Session unterbricht diesen Zeitraum nicht. Bei zwei Terminen am selben Tag zählt die Uhrzeit. Ohne Uhrzeit werden Tätigkeiten der Sitzung an diesem Tag zugeordnet. Ist die nächste Vorstandssitzung noch offen, genügt es, ihren Termin später festzulegen.
 
-Unter **Teilnehmende & Sitzung** die Anwesenden und die Protokollführung getrennt auswählen. Weitere Personen können als Text ergänzt werden. Nach Änderungen einen bereits bearbeiteten Protokollentwurf prüfen. Die Personenauswahl ist keine Zugriffsbeschränkung. Die Liste stammt aus dem geschützten Arbeitsbereich (management.roster), gehört zum privaten Gesamtbackup und darf nicht in den öffentlichen Quellcode gelangen.
+Auch erledigte Aufgaben, neue oder aktualisierte Pendenzen, verknüpfte HV-Aufgaben und Termine aus der Jahresplanung erscheinen im Rückblick. Beim ersten Vorstandsprotokoll beginnt der Rückblick für Jahresplantermine mit dem Jahresanfang. Die App führt keine Historie aller Zwischenstände. Sie zeigt den aktuellen Stand der Einträge. Mit **Bearbeiten** lässt sich die Quelle direkt korrigieren. Interne Hinweise aus den Sitzungsdetails und dem HV-Regiebuch werden nicht übernommen.
+
+Der Rückblick aktualisiert sich getrennt vom frei bearbeitbaren Protokollentwurf. Ausdruck, Word-Export und Abschluss führen beide Teile zusammen. **Neu erstellen** ersetzt den manuellen Entwurf. Abgeschlossene Protokolle bleiben unverändert. Nachträge zu einem abgeschlossenen Zeitraum erscheinen im nächsten Rückblick.
+
+### Jahresplanung und Anwesenheit
+
+Bei noch nicht bearbeiteten Vorstandssitzungen wird der nächste HV-Termin als Traktandum verknüpft. Offene Jahresplanaktivitäten im gewählten Zeitraum werden automatisch ergänzt, auch wenn sie nach der Sitzungsvorbereitung eingetragen wurden. Die Voreinstellung beträgt 60 Tage ab Sitzung. **Nur manuell** schaltet die automatische Übernahme der Jahresplanaktivitäten aus. Entfernte Traktanden bleiben als Vorschläge verfügbar.
+
+Unter **Sitzung bearbeiten** die Anwesenden und die Protokollführung getrennt auswählen. Weitere Personen können als Text ergänzt werden. Nach Änderungen einen bereits bearbeiteten Protokollentwurf prüfen. Die Personenauswahl ist keine Zugriffsbeschränkung. Die Liste stammt aus dem geschützten Arbeitsbereich (management.roster), gehört zum privaten Gesamtbackup und darf nicht in den öffentlichen Quellcode gelangen.
 
 ### Sitzungsunterlagen ablegen
 
-Die nächste HV erscheint auf der Übersicht und als Traktandum neuer Sitzungen. Bei bereits geplanten Sitzungen lässt sie sich über Vorschläge aufnehmen. Aufgaben aus der HV behalten ihre ursprüngliche Zuordnung.
+Die nächste HV erscheint auf der Übersicht und als Traktandum neuer Vorstandssitzungen. Bei bereits geplanten Sitzungen lässt sie sich über Vorschläge aufnehmen. Aufgaben aus der HV behalten ihre ursprüngliche Zuordnung.
 
 Unter **Zum Protokoll** den Text prüfen und als bearbeitbare RTF-Datei für Word exportieren. Abgeschlossene Protokolle verwenden den eingefrorenen Text. Unter **Pendenzen** zuerst Status und Suchbegriff wählen, dann **Auswahl als CSV** verwenden. Dateien werden lokal heruntergeladen und können in der bestehenden Vereinsablage abgelegt werden. Die Exporte ersetzen kein Gesamtbackup.
+
+### Tests
+
+Run `node tests/journal.js` to check date boundaries, rescheduling and corrections. Run `python tests/workflow.py` with Chromium and Python Playwright installed. It uses synthetic data and local routes, then runs the mock connector suite.
 
 ## Saving and backups
 
@@ -144,7 +158,7 @@ Run in PowerShell:
 .\build-web.ps1
 ```
 
-The build produces exactly nine files under `dist`: HTML, stylesheet, application scripts, Supabase's public configuration and `.nojekyll`. It never copies `Vorlage`, `management-data.js`, `template-activities.js`, backups or source records. It can safely overwrite a previous build; if unexpected files exist in `dist`, it stops for inspection without deleting them. The `.gitignore` also excludes internal catalogs, source documents, backups and generated output.
+The build produces exactly ten files under `dist`: HTML, stylesheet, application scripts, Supabase's public configuration and `.nojekyll`. It never copies `Vorlage`, `management-data.js`, `template-activities.js`, backups or source records. It can safely overwrite a previous build; if unexpected files exist in `dist`, it stops for inspection without deleting them. The `.gitignore` also excludes internal catalogs, source documents, backups and generated output.
 
 Publish using the included [.github/workflows/pages.yml](.github/workflows/pages.yml). After pushing the tracked source files to `main`, set **Repository Settings > Pages > Source** to **GitHub Actions**, then run the workflow or push again. It builds and uploads **only `dist`**. Do not select deployment from the repository root.
 

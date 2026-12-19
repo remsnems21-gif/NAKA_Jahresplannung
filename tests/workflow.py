@@ -125,21 +125,79 @@ with sync_playwright() as pw:
     assert page.evaluate('document.querySelector(".attendance").scrollWidth <= document.querySelector(".attendance").clientWidth')
     for i in [0,3]:
         page.locator('input[name=present]').nth(i).check()
-    page.locator('input[name=scribes]').nth(3).check()
+    assert not page.locator('input[name=scribes]').first.is_visible()
+    page.select_option("#management-workStatus","done")
+    page.fill("#management-report","Erster Entwurf")
     submit()
     session=data()["management"]["meetings"][-1]
-    assert session["sessionType"]=="working" and len(session["agenda"])==3
+    assert session["sessionType"]=="working" and not session["agenda"]
+    assert not page.get_by_text("Zum Protokoll",exact=True).count()
     page.reload()
     nav("board")
-    page.select_option('#section-board > select',session["id"])
-    click("Sitzung bearbeiten")
+    page.select_option('[aria-label="Kategorie filtern"]',"working")
+    click("Eintrag bearbeiten")
     assert page.locator('input[name=present]:checked').count()==2
-    assert page.locator('input[name=scribes]').nth(3).is_checked()
     submit()
+    page.fill(".flow-editor","Konzept fertig")
+    click("+ Aufgabe")
+    page.fill("#management-title","Offerte besorgen")
+    page.fill("#management-due","2030-06-20")
+    submit()
+    click("+ Eintrag")
+    page.select_option("#management-sessionType","office")
+    page.fill("#management-title","Mitgliederliste")
+    page.fill("#management-date","2030-05-23")
+    page.fill("#management-report","Adressen aktualisiert")
+    submit()
+    click("Als erledigt markieren")
+    nav("tasks")
+    click("+ Aufgabe")
+    assert not page.is_visible(".attendance")
+    page.fill("#management-title","Kontakt aufnehmen")
+    page.fill("#management-date","2030-05-25")
+    page.fill("#management-owner","Test 2")
+    page.fill("#management-due","2030-07-01")
+    submit()
+    nav("tasks")
+    assert page.get_by_role("button",name="Kontakt aufnehmen",exact=True).count()==1
+    nav("yearplan")
+    click("Aktivität hinzufügen")
+    page.fill("#activity-title","Ausflug")
+    for field in ["start","end"]:
+        page.fill("#activity-"+field,"2030-05-26")
+    page.select_option("#activity-status","done")
+    page.fill("#activity-report","Reise abgerechnet")
+    page.click('#activity-form [type=submit]')
+    nav("board")
+    follow=data()["management"]["meetings"][1]
+    page.select_option('[aria-label="Sitzung auswählen"]',follow["id"])
     click("Zum Protokoll")
-    draft=page.input_value(".flow-editor")
-    assert "Working Session · Konzept" in draft and "Test 0" in draft and "Protokoll: Test 3" in draft
-    assert "Test 1" not in draft and "Test 2" not in draft and "Test 4" not in draft
+    recap=page.inner_text(".journal-report")
+    for note in ["Working Session · Konzept","Test 0","Test 3","Konzept fertig","Offerte besorgen",
+                 "Adressen aktualisiert","Kontakt aufnehmen","01.07.2030","Reise abgerechnet"]:
+        assert note in recap, (note,recap)
+    assert "Test 1" not in recap and "Test 4" not in recap
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.fill(".flow-editor","Freier Text")
+    page.get_by_role("button",name="Aufgabe · Kontakt aufnehmen bearbeiten").click()
+    page.select_option("#management-workStatus","done")
+    page.fill("#management-report","Telefonat geführt")
+    submit()
+    assert "Telefonat geführt" in page.inner_text(".journal-report")
+    assert page.input_value(".flow-editor")=="Freier Text"
+    assert page.input_value('[aria-label="Sitzung auswählen"]')==follow["id"]
+    with page.expect_download() as doc:
+        click("Word-Export (RTF)")
+    rtf=doc.value.path().read_text()
+    assert "Freier Text" in rtf and rtf.count("Kontakt aufnehmen")==1 and "Konzept fertig" in rtf
+    click("Protokoll abschliessen")
+    page.wait_for_selector("text=Abgeschlossenes Protokoll")
+    frozen=data()["management"]["meetings"][1]["final"]
+    assert "Freier Text" in frozen and frozen.count("Konzept fertig")==1
+    page.select_option('[aria-label="Sitzung auswählen"]',session["id"])
+    page.fill(".flow-editor","Korrektur nach Abschluss")
+    nav("tasks")
+    assert data()["management"]["meetings"][1]["final"]==frozen
     assert not errors
     # Existing team with a separate template, a dated HV and already planned meetings.
     template = dict(old["management"]["agms"][0],id="agm-regiebuch-source",date="",title="Muster")
@@ -229,12 +287,12 @@ with sync_playwright() as pw:
     page.click('#activity-form [type=submit]')
     assert [x["title"] for x in automatic()]==["Aktualisierter Termin"]
     nav("board")
-    page.select_option('#section-board > select',"board")
+    page.select_option('[aria-label="Sitzung auswählen"]',"board")
     page.locator('#section-board .flow-row').filter(has_text="Aktualisierter Termin").get_by_text("Entfernen").click()
     assert not automatic()
     page.reload()
     nav("board")
-    page.select_option('#section-board > select',"board")
+    page.select_option('[aria-label="Sitzung auswählen"]',"board")
     assert page.locator('#section-board .flow-card').first.get_by_text("Aktualisierter Termin").count()==0
     assert not errors
     print("HV links, deadline shifts, template isolation, minutes and resolutions passed")
