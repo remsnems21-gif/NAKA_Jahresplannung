@@ -274,6 +274,13 @@
       meta.append(badge);
     }
     info.append(title, meta);
+    if (!activity.owner) {
+      detail.classList.add("attention");
+      detail.textContent = "Zuständigkeit offen";
+    }
+    const mark = make("button", "mark-plan", "Für nächste Sitzung vormerken");
+    mark.onclick = () => window.NAKA_MANAGEMENT.mark(activity);
+    info.append(mark);
 
     const track = make("div", "row-track");
     for (let month = 1; month < 12; month++) {
@@ -346,10 +353,11 @@
       (!status || activity.status === status)
     ).sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title, "de"));
     $("activity-rows").replaceChildren(...filtered.map(renderRow));
-    $("visible-count").textContent = `${filtered.length} ${filtered.length === 1 ? "Aktivität" : "Aktivitäten"}${filtered.length !== annual.length ? ` von ${annual.length}` : ""}`;
+    const visible = window.NAKA_MANAGEMENT.plan(filtered, year) ?? filtered.length;
+    $("visible-count").textContent = `${visible} ${visible === 1 ? "Aktivität" : "Aktivitäten"}${filtered.length !== annual.length ? ` von ${annual.length}` : ""}`;
     $("reset-filters").hidden = !query && !selectedCategory && !status;
     const empty = $("empty-state");
-    empty.hidden = filtered.length !== 0;
+    empty.hidden = visible !== 0 || document.querySelector(".filters").hidden;
     empty.querySelector("h2").textContent = annual.length ? "Keine passenden Aktivitäten." : "Ein neues Jahr. Platz für Ihre Pläne.";
     empty.querySelector("p").textContent = annual.length ? "Passen Sie die Suche oder die Filter an, um Ihre Aktivitäten zu sehen." : "Beginnen Sie mit Ihrer ersten Aktivität. Termine, Zuständigkeiten und Fortschritt – alles an einem Ort.";
     $("empty-add").hidden = annual.length > 0;
@@ -463,7 +471,8 @@
     render();
   });
   $("print").addEventListener("click", () => window.print());
-  $("export").addEventListener("click", () => {
+  $("export").addEventListener("click", async () => {
+    if (!await window.NAKA_MANAGEMENT.flush()) return;
     const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), activities, templateImports, catalogRevision, management }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = make("a");
@@ -473,20 +482,21 @@
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    notify("Gesamtbackup für alle vier Bereiche exportiert.");
+    notify("Gesamtbackup für alle Bereiche exportiert.");
   });
   $("import").addEventListener("click", () => $("import-file").click());
   $("import-file").addEventListener("change", async (event) => {
     const file = event.target.files[0];
     if (!file) return;
     try {
+      if (!await window.NAKA_MANAGEMENT.flush()) return;
       if (file.size > 5 * 1024 * 1024) throw new Error("Die Backup-Datei darf höchstens 5 MB groß sein.");
       const restored = validateBackup(JSON.parse(await file.text()));
       const updated = updatedTemplateActivities(restored.activities, restored.catalogRevision);
       const removed = restored.activities.length - updated.length;
       const updateNotice = removed ? `${removed} ausgeschlossene Aktivitäten (Newsletter bzw. alte Vorlagen) werden dabei entfernt. ` : "";
       const scopeNotice = restored.management
-        ? `Alle vier Bereiche werden ersetzt: ${restored.management.agms.length} HV, ${restored.management.resolutions.length} Beschlüsse und ${restored.management.meetings.length} Vorstandssitzungen im Backup.`
+        ? `Alle Bereiche werden ersetzt: ${restored.management.agms.length} HV, ${restored.management.resolutions.length} Beschlüsse und ${restored.management.meetings.length} Vorstandssitzungen im Backup.`
         : "Altes Jahresplan-Backup: Nur die Aktivitäten sämtlicher Jahre werden ersetzt. HV, Beschlussliste und Vorstandssitzungen bleiben erhalten.";
       if (!confirm(`Backup mit ${updated.length} Aktivitäten laden? ${updateNotice}${scopeNotice}`)) return;
       const nextManagement = restored.management ?? management ?? initialManagement();
@@ -499,7 +509,7 @@
   });
 
   function initialManagement() {
-    return cloud.enabled ? { version: 1, agms: [], resolutions: [], meetings: [] } : window.NAKA_MANAGEMENT.createInitial();
+    return cloud.enabled || !window.NAKA_MANAGEMENT_DATA ? { version: 1, agms: [], resolutions: [], meetings: [] } : window.NAKA_MANAGEMENT.createInitial();
   }
 
   function acceptData(data) {
@@ -530,7 +540,7 @@
     catalogReady = await persist(updated, { revision: CATALOG_REVISION });
     if (catalogReady && removed) notify(`Plan aktualisiert: ${removed} ausgeschlossene Newsletter- und Vorlagen-Aktivitäten entfernt.`);
   }
-  if (!cloud.enabled && storageHealthy && catalogReady && !templatesInitialized) await importTemplates(true);
+  if (!cloud.enabled && storageHealthy && catalogReady && !templatesInitialized && window.NAKA_TEMPLATE_ACTIVITIES) await importTemplates(true);
   if (!cloud.enabled && storageHealthy && management) {
     try {
       const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -543,11 +553,25 @@
   }
   window.NAKA_MANAGEMENT.init({
     get: () => management,
+    activities: () => activities, editActivity: openEditor, renderPlan: render,
+    copyActivity: async (activity) => {
+      const shift = (date) => templateDate(date.slice(5), Number(date.slice(0, 4)) + 1);
+      if (activity.end >= "2100") return showError("Das Folgejahr liegt ausserhalb des Planungszeitraums.");
+      const start = shift(activity.start), end = shift(activity.end);
+      if (activities.some(a => a.title === activity.title && a.start === start && a.end === end))
+        return notify("Diese Aktivität existiert im Folgejahr bereits.");
+      const copy = validateActivity({ ...activity, id: crypto.randomUUID(), start, end, provisional: true, status: "planned" });
+      if (await persist([...activities, copy])) notify("Im Folgejahr vorgemerkt. Bitte Termin prüfen.");
+    },
     healthy: () => storageHealthy && management !== null && !saving && !synchronizing,
     cloud: cloud.enabled,
     save: (next) => persist(activities, { management: next }),
     notify, showError, onShowPlanner: focusCurrentMonth
   });
+  if (!cloud.enabled && !window.NAKA_TEMPLATE_ACTIVITIES?.length) {
+    document.querySelector(".user-guide p").textContent = "Aktivitäten anlegen oder unter Einstellungen & Sicherung ein Gesamtbackup laden.";
+    $("empty-state").querySelector("small").textContent = "Die Offline-Datei enthält keine Vereinsdaten.";
+  }
   if (cloud.enabled) {
     $("add-templates").hidden = true;
     document.querySelector(".local-note").textContent = "Geschützter Teamzugang · Supabase";
@@ -557,10 +581,10 @@
     $("empty-state").querySelector("small").textContent = "Neue Aktivitäten erstellen oder ein vorhandenes Gesamtbackup über „Backup laden“ ins Team übernehmen.";
     $("cloud-toolbar").hidden = false;
     const guide = document.querySelector(".user-guide");
-    guide.querySelector("p").textContent = "Diese Web-Version speichert alle vier Arbeitsbereiche gemeinsam in Supabase. Vorlagen und interne Unterlagen werden nicht öffentlich mitgeliefert. Die Administration kann sie nach der Anmeldung über ein Gesamtbackup importieren.";
-    guide.querySelector("li:last-child").textContent = "Daten sichern: Ein Gesamtbackup enthält alle vier Bereiche. Das Laden ersetzt die gemeinsamen Teamdaten nach Bestätigung – vorher mit dem Team abstimmen.";
+    guide.querySelector("p").textContent = "Diese Web-Version speichert alle Arbeitsbereiche gemeinsam in Supabase. Vorlagen und interne Unterlagen werden nicht öffentlich mitgeliefert. Die Administration kann sie nach der Anmeldung über ein Gesamtbackup importieren.";
+    guide.querySelector("li:last-child").textContent = "Daten sichern: Ein Gesamtbackup enthält alle Bereiche. Das Laden ersetzt die gemeinsamen Teamdaten nach Bestätigung – vorher mit dem Team abstimmen.";
     cloud.watch({
-      blocked: () => saving || synchronizing || Boolean(document.querySelector("dialog[open]")),
+      blocked: () => window.NAKA_MANAGEMENT.dirty() || saving || synchronizing || Boolean(document.querySelector("dialog[open]")),
       receive: (data) => {
         synchronizing = true;
         try {

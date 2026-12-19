@@ -6,12 +6,13 @@
   <meta name="theme-color" content="#153a35">
   <title>NAKA · Planung & Organisation</title>
   <meta name="referrer" content="no-referrer">
-  <link rel="stylesheet" href="styles.css?v=20261112-4">
-  <script src="template-activities.js?v=20261112-4" defer></script>
-  <script src="management-data.js?v=20261112-4" defer></script>
-  <script src="cloud.js?v=20261112-4" defer></script>
-  <script src="management.js?v=20261112-4" defer></script>
-  <script src="app.js?v=20261112-4" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261112-5">
+  <script src="template-activities.js?v=20261112-5" defer></script>
+  <script src="management-data.js?v=20261112-5" defer></script>
+  <script src="cloud.js?v=20261112-5" defer></script>
+  <script src="workflow.js?v=20261112-5" defer></script>
+  <script src="management.js?v=20261112-5" defer></script>
+  <script src="app.js?v=20261112-5" defer></script>
 </head>
 <body>
   <section id="auth-panel" class="auth-panel" hidden aria-labelledby="auth-title">
@@ -53,10 +54,12 @@
     <a class="brand" href="index.html" aria-label="NAKA Planung & Organisation"><span class="brand-mark">N<span>·</span></span><span>NAKA<small>PLANUNG & ORGANISATION</small></span></a>
     <div class="workspace-label">ARBEITSBEREICH</div>
     <nav class="workspace-nav" aria-label="Arbeitsbereiche">
-      <button type="button" class="nav-item nav-active" data-section="yearplan" aria-controls="section-yearplan" aria-current="page"><svg><use href="#i-calendar"/></svg>Jahresplanung<span>01</span></button>
-      <button type="button" class="nav-item" data-section="agm" aria-controls="section-agm"><svg><use href="#i-check"/></svg>Hauptversammlung<span>02</span></button>
-      <button type="button" class="nav-item" data-section="resolutions" aria-controls="section-resolutions"><svg><use href="#i-grid"/></svg>Beschlussliste<span>03</span></button>
-      <button type="button" class="nav-item" data-section="board" aria-controls="section-board"><svg><use href="#i-edit"/></svg>Vorstandssitzungen<span>04</span></button>
+      <button type="button" class="nav-item" data-section="home" aria-controls="section-home"><svg><use href="#i-grid"/></svg>Übersicht<span>01</span></button>
+      <button type="button" class="nav-item" data-section="yearplan" aria-controls="section-yearplan"><svg><use href="#i-calendar"/></svg>Jahresplanung<span>02</span></button>
+      <button type="button" class="nav-item" data-section="board" aria-controls="section-board"><svg><use href="#i-edit"/></svg>Sitzungen<span>03</span></button>
+      <button type="button" class="nav-item" data-section="tasks" aria-controls="section-tasks"><svg><use href="#i-check"/></svg>Pendenzen<span>04</span></button>
+      <button type="button" class="nav-item" data-section="resolutions" aria-controls="section-resolutions"><svg><use href="#i-grid"/></svg>Beschlüsse<span>05</span></button>
+      <button type="button" class="nav-item" data-section="agm" aria-controls="section-agm"><svg><use href="#i-calendar"/></svg>Hauptversammlung<span>06</span></button>
     </nav>
     <div class="sidebar-note"><div class="note-icon"><svg><use href="#i-grid"/></svg></div><strong>Das Jahr im Blick.</strong><p>Aktivitäten koordinieren.<br>Verantwortung klären.<br>Gemeinsam vorausplanen.</p></div>
     <div class="local-note"><span class="live-dot"></span> Lokal auf diesem Gerät<small>Keine Cloud. Kein Benutzerkonto.</small></div>
@@ -70,6 +73,8 @@
         <div class="management-actions"><button id="cloud-reload" class="button secondary">Teamdaten neu laden</button><button id="cloud-logout" class="button secondary">Abmelden</button></div>
       </section>
       <div id="error" class="error-banner" role="alert" hidden></div>
+      <section id="section-home" hidden></section>
+      <section id="section-tasks" hidden></section>
       <section id="section-yearplan" aria-label="Jahresplanung">
       <section class="page-heading">
         <div><div class="eyebrow">STRUKTUR FÜR DAS GANZE JAHR</div><h1>Jahresplanung<span>.</span></h1><p>Von der ersten Idee bis zum letzten Meilenstein.</p></div>
@@ -82,14 +87,14 @@
         <article class="stat"><div><span>Abgeschlossen</span><strong id="done-count">0</strong><small id="completion-label">Noch keine Aktivitäten</small></div><span class="stat-icon lavender"><svg><use href="#i-check"/></svg></span></article>
       </section>
 
-      <details class="user-guide" open>
+      <details class="user-guide">
         <summary>So nutzen Sie die Jahresplanung</summary>
         <p>Die Vorlagen enthalten nur blaue Fixpunkte und grüne Handlungsphasen aus Jahresplanung und Weiterbildungskontrolle. Newsletter, Newsflash, Ganzjahresaufgaben sowie lila und gelbe Aktivitäten wurden entfernt. Gleichnamige Einträge können unterschiedliche Phasen betreffen.</p>
         <ol>
           <li><strong>Überblick wählen:</strong> Die Jahresübersicht bleibt Januar–Dezember und scrollt beim Öffnen automatisch zum aktuellen Monat. Jahr einstellen, zwischen Monaten und Kalenderwochen wechseln und filtern. Mit „Aktueller Monat“ zum heutigen Monat und Jahr zurückspringen.</li>
           <li><strong>Aktivitäten pflegen:</strong> Neue Aufgabe hinzufügen. Zum Bearbeiten auf Titel, Zeitbalken oder Stift klicken; zum Löschen den Papierkorb wählen und bestätigen.</li>
           <li><strong>Termine bestätigen:</strong> Die kleine gelbe Markierung „Termin prüfen“ ist ein Prüfhinweis, kein gelber Zeitbalken. Datum und Zuständigkeit kontrollieren, danach im Editor „Termin vorläufig – prüfen“ abwählen und speichern.</li>
-          <li><strong>Daten sichern:</strong> Änderungen bleiben lokal in diesem Browser. Ein neues Backup enthält alle vier Arbeitsbereiche. Alte Jahresplan-Backups ersetzen nur den Jahresplan.</li>
+          <li><strong>Daten sichern:</strong> Änderungen bleiben lokal in diesem Browser. Ein neues Backup enthält alle Arbeitsbereiche. Alte Jahresplan-Backups ersetzen nur den Jahresplan.</li>
         </ol>
       </details>
 
@@ -104,6 +109,8 @@
           <select id="status-filter" aria-label="Status filtern"><option value="">Alle Status</option><option value="planned">Geplant</option><option value="active">In Bearbeitung</option><option value="done">Abgeschlossen</option></select>
           <button id="reset-filters" class="text-button" hidden>Filter zurücksetzen</button>
         </div>
+        <div id="plan-modes" class="flow-actions"></div>
+        <div id="plan-list" hidden></div>
         <div class="timeline-scroll" tabindex="0" role="region" aria-label="Zeitleiste, horizontal scrollbar">
           <div id="timeline" class="timeline">
             <div class="timeline-header"><div class="activity-column">AKTIVITÄT <span>VERANTWORTLICH</span></div><div id="time-header" class="time-header"></div><div class="row-actions-heading">AKTIONEN</div></div>
@@ -117,8 +124,8 @@
       <section id="section-agm" aria-label="Hauptversammlung" hidden></section>
       <section id="section-resolutions" aria-label="Beschlussliste" hidden></section>
       <section id="section-board" aria-label="Vorstandssitzungen" hidden></section>
-      <section class="bottom-bar"><div><svg><use href="#i-check"/></svg><span id="save-status" role="status">Änderungen werden automatisch lokal gespeichert.</span></div><div class="backup-actions"><button id="add-templates" class="text-button"><svg><use href="#i-calendar"/></svg>Vorlagen hinzufügen</button><button id="import" class="text-button"><svg><use href="#i-upload"/></svg>Backup laden</button><button id="export" class="text-button"><svg><use href="#i-download"/></svg>Gesamtbackup exportieren</button></div></section>
-      <p class="storage-hint">App-Version 2026.11.12.4 · <span id="storage-description">Alle vier Bereiche werden lokal in diesem Browser gespeichert. Regelmäßig ein Gesamtbackup exportieren, bevor Sie Browserdaten löschen oder das Gerät wechseln.</span></p>
+      <section class="bottom-bar"><div><svg><use href="#i-check"/></svg><span id="save-status" role="status">Änderungen werden automatisch lokal gespeichert.</span></div><details><summary>Einstellungen &amp; Sicherung</summary><div class="backup-actions"><button id="add-templates" class="text-button"><svg><use href="#i-calendar"/></svg>Vorlagen hinzufügen</button><button id="import" class="text-button"><svg><use href="#i-upload"/></svg>Backup laden</button><button id="export" class="text-button"><svg><use href="#i-download"/></svg>Gesamtbackup exportieren</button></div></details></section>
+      <p class="storage-hint">App-Version 2026.11.12.5 · <span id="storage-description">Alle Bereiche werden lokal in diesem Browser gespeichert. Regelmäßig ein Gesamtbackup exportieren, bevor Sie Browserdaten löschen oder das Gerät wechseln.</span></p>
     </div>
   </main>
 

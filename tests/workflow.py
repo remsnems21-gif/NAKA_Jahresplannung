@@ -1,0 +1,98 @@
+"""Offline smoke test. Run with Python Playwright and Chromium."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import shutil
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+    page = browser.new_page()
+    errors = []
+    page.on("pageerror",lambda e: (print(e.stack),errors.append(e)))
+    page.on("dialog",lambda d: d.accept())
+    page.set_default_timeout(2500)
+    # Serve only local files through Playwright. Emulate file mode on HTTP.
+    from urllib.parse import urlsplit
+    root = Path(__file__).resolve().parents[1]
+    def route(r):
+        path = (root / urlsplit(r.request.url).path.lstrip("/")).resolve()
+        if root not in path.parents or not path.is_file():
+            return r.fulfill(status=404,body="")
+        if path.name == "cloud.js" and "/tests/" not in page.url:
+            return r.fulfill(content_type="application/javascript",body=path.read_text().replace('location.protocol !== "file:"','false'))
+        r.fulfill(path=path)
+    page.route("**/*",route)
+    page.goto("http://localhost/index.html")
+    def click(label):
+        page.get_by_role("button",name=label,exact=True).first.click()
+    def submit():
+        page.click('#management-form [type=submit]')
+        page.wait_for_selector('#management-dialog',state='hidden')
+    def data():
+        return page.evaluate('JSON.parse(localStorage.getItem("naka-yearplan-v1"))')
+    def nav(name):
+        page.click('[data-section="'+name+'"]')
+    print(page.title())
+    click("Vorstandssitzung anlegen")
+    page.fill("#management-date","2030-05-01")
+    submit()
+    click("Sitzung starten")
+    page.fill(".flow-editor","Alle anwesend")
+    page.wait_for_timeout(800)
+    assert data()["management"]["meetings"][0]["agenda"][0]["result"] == "Alle anwesend"
+    click("+ Aufgabe")
+    page.fill("#management-title","Saal buchen")
+    page.fill("#management-owner","Test")
+    submit()
+    click("+ Beschluss")
+    page.fill("#management-text","Budget angenommen")
+    submit()
+    click("Nächsten Termin festlegen")
+    page.fill("#management-nextDate","2030-06-01")
+    submit()
+    click("Weiter ✓")
+    click("Vertagen")
+    click("Vertagen")
+    click("Zur Vorbereitung")
+    click("Zum Protokoll")
+    text=page.input_value(".flow-editor")
+    assert "Budget angenommen" in text and "Saal buchen" in text
+    page.fill(".flow-editor",text+"\nGeprüft")
+    click("Protokoll abschliessen")
+    page.wait_for_selector("text=Abgeschlossenes Protokoll")
+    meetings=data()["management"]["meetings"]
+    assert len(meetings)==2 and len([p for p in meetings[1]["agenda"] if p.get("originId")])==2
+    assert len(meetings[1]["tasks"])==0
+    nav("tasks")
+    click("Saal buchen")
+    page.select_option("#management-status","done")
+    submit()
+    page.reload()
+    assert data()["management"]["meetings"][0]["final"]==text+"\nGeprüft"
+    nav("yearplan")
+    click("Aktivität hinzufügen")
+    page.fill("#activity-title","Sportfest")
+    page.click('#activity-form [type=submit]')
+    click("Terminliste")
+    click("Ins Folgejahr kopieren")
+    click("Für nächste Sitzung vormerken")
+    click("Für nächste Sitzung vormerken")
+    assert len(data()["activities"])==2
+    assert len([p for p in data()["management"]["meetings"][1]["agenda"] if p.get("activityId")])==1
+    for width in (1280,375):
+        page.set_viewport_size({"width":width,"height":820})
+        for section in ["home","board","tasks","resolutions","agm","yearplan"]:
+            nav(section)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (section,width)
+    old = data()
+    m = old["management"]["meetings"][0]
+    for key in ["agenda","nextDate","time","final"]:
+        m.pop(key)
+    m["minutes"]="Früheres Protokoll"
+    import json
+    page.set_input_files("#import-file",{"name":"old.json","mimeType":"application/json","buffer":json.dumps(old).encode()})
+    page.wait_for_function('JSON.parse(localStorage.getItem("naka-yearplan-v1")).management.meetings[0].minutes === "Früheres Protokoll"')
+    assert not errors
+    page.goto("http://localhost/tests/cloud.html")
+    page.wait_for_selector('#results[data-result="passed"]')
+    print(page.locator('#results').inner_text().splitlines()[-1])
+    browser.close()

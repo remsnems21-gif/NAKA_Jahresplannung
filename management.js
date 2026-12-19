@@ -4,11 +4,12 @@
   const $ = (id) => document.getElementById(id);
   const TASK_STATUS = { planned: "Offen", active: "In Bearbeitung", done: "Erledigt" };
   const RESOLUTION_STATUS = { review: "Gültigkeit prüfen", valid: "Gültig", superseded: "Ersetzt", repealed: "Aufgehoben" };
-  const LABELS = { yearplan: "Jahresplanung", agm: "Hauptversammlung", resolutions: "Beschlussliste", board: "Vorstandssitzungen" };
+  let flow;
+  const LABELS = { home: "Übersicht", tasks: "Pendenzen", yearplan: "Jahresplanung", agm: "Hauptversammlung", resolutions: "Beschlussliste", board: "Vorstandssitzungen" };
   const selected = { agms: null, meetings: null };
   const filters = { agms: { query: "", status: "" }, meetings: { query: "", status: "" }, resolutions: { query: "", status: "", topic: "" } };
   let api;
-  let activeSection = "yearplan";
+  let activeSection = "home";
   let submitEditor;
 
   function record(value) {
@@ -44,12 +45,22 @@
     return result;
   }
 
+  function links(value) {
+    return Object.fromEntries(["meetingId", "pointId", "activityId", "taskId", "originId"].filter(k => value[k]).map(k => [k, text(value[k], k, 100, true)]));
+  }
+
+  function validatePoint(value) {
+    record(value);
+    return { ...links(value), id: text(value.id, "ID", 100, true), title: text(value.title, "Traktandum", 160, true),
+      result: text(value.result, "Ergebnis", 20000), state: status(value.state, {open:1, done:1, later:1}) };
+  }
+
   function validateTask(value) {
     record(value);
     if (typeof value.decision !== "boolean") throw new Error("Ungültige Beschlussmarkierung.");
     if (typeof value.time !== "string" || (value.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.time))) throw new Error("Ungültige Uhrzeit.");
     return {
-      id: text(value.id, "ID", 100, true), title: text(value.title, "Aufgabe", 160, true),
+      ...links(value), id: text(value.id, "ID", 100, true), title: text(value.title, "Aufgabe", 160, true),
       owner: text(value.owner, "Verantwortlich", 120), group: text(value.group, "Bereich", 80),
       time: value.time, due: date(value.due), status: status(value.status, TASK_STATUS),
       decision: value.decision, notes: text(value.notes, "Hinweise", 10000)
@@ -58,11 +69,16 @@
 
   function validateMeeting(value) {
     record(value);
+    if (value.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value.time)) throw new Error("Ungültiger Sitzungsbeginn.");
     return {
       id: text(value.id, "ID", 100, true), title: text(value.title, "Titel", 160, true),
       date: date(value.date), location: text(value.location, "Ort", 200),
       participants: text(value.participants, "Teilnehmende", 2000),
       notes: text(value.notes, "Hinweise", 20000), minutes: text(value.minutes, "Protokoll", 200000),
+      agenda: list(value.agenda ?? [], validatePoint, 2000),
+      final: text(value.final ?? "", "Abgeschlossenes Protokoll", 200000),
+      nextDate: date(value.nextDate ?? ""),
+      time: text(value.time ?? "", "Beginn", 5),
       tasks: list(value.tasks, validateTask, 2000)
     };
   }
@@ -71,7 +87,7 @@
     record(value);
     return {
       id: text(value.id, "ID", 100, true), title: text(value.title, "Titel", 160, true),
-      topic: text(value.topic, "Thema", 100), text: text(value.text, "Beschlusstext", 20000, true),
+      ...links(value), topic: text(value.topic, "Thema", 100), text: text(value.text, "Beschlusstext", 20000, true),
       reference: text(value.reference, "Referenz", 1000), date: date(value.date),
       status: status(value.status, RESOLUTION_STATUS), notes: text(value.notes, "Hinweise", 10000)
     };
@@ -143,7 +159,7 @@
         refresh();
         return false;
       }
-      api.notify(api.cloud ? "Änderung im Team gespeichert." : "Änderung lokal gespeichert.");
+      if (!flow?.dirty()) api.notify(api.cloud ? "Änderung im Team gespeichert." : "Änderung lokal gespeichert.");
       return true;
     } catch (error) {
       $("management-form-error").textContent = error.message;
@@ -201,42 +217,47 @@
     const values = meeting || { title: kind === "agms" ? "Nächste Hauptversammlung" : "Vorstandssitzung", date: "", location: "", participants: "", notes: "", minutes: "" };
     openEditor(meeting ? "Sitzung bearbeiten" : kind === "agms" ? "Hauptversammlung hinzufügen" : "Vorstandssitzung hinzufügen", [
       ["title", "Titel", "text", 160, true], ["date", "Datum (optional)", "date"],
-      ["location", "Ort / Videokonferenz", "text", 200], ["participants", "Teilnehmende", "textarea", 2000],
-      ["notes", "Organisation / Hinweise", "textarea", 20000], ["minutes", "Protokoll / Beschlüsse", "textarea", 200000]
+      ["time", "Beginn", "time"], ["location", "Ort / Videokonferenz", "text", 200], ["participants", "Teilnehmende", "textarea", 2000],
+      ["notes", "Organisation / Hinweise", "textarea", 20000],
+      ...(kind === "agms" ? [["minutes", "Protokoll / Beschlüsse", "textarea", 200000]] : [])
     ], values, async (data) => {
       const id = meeting?.id || crypto.randomUUID();
       const next = {
-        ...data, id, tasks: meeting?.tasks || (copy ? copy.tasks.map((task) => ({ ...task, id: crypto.randomUUID(), due: "", status: "planned" })) : [])
+        minutes: "", ...meeting, ...data, id, tasks: meeting?.tasks || (copy ? copy.tasks.map((task) => ({ ...task, id: crypto.randomUUID(), due: "", status: "planned" })) : [])
       };
+      if (!meeting && kind === "meetings") {
+        next.agenda = flow.defaults(next);
+      }
       if (!await updateMeeting(kind, next)) return false;
       selected[kind] = id;
+      if (!meeting && kind === "meetings") flow.prepare(id);
       refresh();
       return true;
     });
   }
 
-  function editTask(kind, meeting, task = null) {
+  function editTask(kind, meeting, task = null, point = null) {
     openEditor(task ? "Aufgabe bearbeiten" : "Aufgabe hinzufügen", [
       ["title", "Aufgabe", "text", 160, true], ["group", "Bereich / Traktandum", "text", 80],
       ["owner", "Verantwortlich", "text", 120], ["due", "Frist (optional)", "date"],
       ["time", "Uhrzeit im Ablauf (optional)", "time"], ["status", "Status", "select", null, true, TASK_STATUS],
       ["decision", "Abstimmung / Beschluss erforderlich", "checkbox"], ["notes", "Hinweise / Ergebnis / nächste Schritte", "textarea", 10000]
-    ], task || { group: kind === "agms" ? "Vorbereitung" : "Nachverfolgung", status: "planned" }, (data) => {
+    ], task || { group: point?.title.slice(0,80) || ( kind === "agms" ? "Vorbereitung" : "Nachverfolgung"), status: "planned" }, (data) => {
       const current = api.get()[kind].find((item) => item.id === meeting.id);
-      const next = { ...data, id: task?.id || crypto.randomUUID() };
+      const next = { ...task, ...data, pointId: point?.id || task?.pointId, id: task?.id || crypto.randomUUID() };
       return updateMeeting(kind, { ...current, tasks: task ? current.tasks.map((item) => item.id === task.id ? next : item) : [...current.tasks, next] });
     });
   }
 
-  function editResolution(item = null) {
+  function editResolution(item = null, meeting = null, point = null) {
     openEditor(item ? "Beschluss bearbeiten" : "Beschluss hinzufügen", [
       ["title", "Titel", "text", 160, true], ["topic", "Thema", "text", 100],
       ["reference", "Protokoll- / Quellenreferenz", "text", 1000], ["date", "Beschlussdatum (optional)", "date"],
       ["status", "Gültigkeit", "select", null, true, RESOLUTION_STATUS],
       ["text", "Beschlusstext", "textarea", 20000, true], ["notes", "Hinweise / ersetzt durch", "textarea", 10000]
-    ], item || { status: "review" }, (data) => {
+    ], item || { status: "review", date: meeting?.date, title: point?.title, reference: meeting ? [meeting.title, displayDate(meeting.date), point.title].join(" · ") : "" }, (data) => {
       const state = api.get();
-      const next = { ...data, id: item?.id || crypto.randomUUID() };
+      const next = { ...item, ...data, meetingId: meeting?.id || item?.meetingId, pointId: point?.id || item?.pointId, id: item?.id || crypto.randomUUID() };
       return commit({ ...state, resolutions: item ? state.resolutions.map((entry) => entry.id === item.id ? next : entry) : [...state.resolutions, next] });
     });
   }
@@ -329,47 +350,28 @@
     container.append(scroll);
   }
 
-  function openBoardTasks(container) {
-    const state = api.get();
-    const tasks = state.meetings.flatMap((meeting) => meeting.tasks.filter((task) => task.status !== "done" && matches(task, { ...filters.meetings, status: "" })).map((task) => ({ meeting, task })))
-      .sort((a, b) => (a.task.due || "9999").localeCompare(b.task.due || "9999"));
-    container.replaceChildren(el("h2", "", `Offene Aufgaben aus allen Sitzungen (${tasks.length})`));
-    if (!tasks.length) container.append(el("p", "management-empty", "Keine offenen Aufgaben für diese Suche. Aufgaben einer Sitzung hinzufügen und hier zentral nachverfolgen."));
-    for (const { meeting, task } of tasks) {
-      const row = el("div", "open-task");
-      row.append(button(task.title, () => editTask("meetings", meeting, task), "record-title"),
-        el("span", "", `${task.owner || "Zuständigkeit offen"} · ${task.due ? displayDate(task.due) : "Frist offen"} · ${TASK_STATUS[task.status]}`),
-        button(meeting.title, () => { selected.meetings = meeting.id; refresh(); $("board-meeting-detail").scrollIntoView({ block: "start" }); }, "text-button", false));
-      container.append(row);
-    }
-  }
-
-  function renderMeetings(kind) {
-    const isAgm = kind === "agms";
-    const panel = $(isAgm ? "section-agm" : "section-board");
+  function renderAgm() {
+    const kind = "agms";
+    const panel = $("section-agm");
     panel.replaceChildren();
     const state = api.get();
     const meetings = state?.[kind] || [];
     if (!meetings.some((item) => item.id === selected[kind])) selected[kind] = meetings[0]?.id || null;
     const meeting = meetings.find((item) => item.id === selected[kind]);
-    const actions = [button(isAgm ? "HV hinzufügen" : "Sitzung hinzufügen", () => editMeeting(kind), "button primary")];
-    if (isAgm && meeting) actions.push(button("Nächste HV: Aufgaben kopieren", () => editMeeting(kind, null, meeting)));
+    const actions = [button("HV hinzufügen", () => editMeeting(kind), "button primary")];
+    if (meeting) actions.push(button("Nächste HV: Aufgaben kopieren", () => editMeeting(kind, null, meeting)));
     actions.push(button("Drucken", () => window.print(), "button secondary", false));
-    heading(panel, isAgm ? "Hauptversammlung" : "Vorstandssitzungen", isAgm ? "Regiebuch, Material und Wahlplanung gemeinsam pflegen." : "Sitzungen, Protokolle und offene Aufgaben an einem Ort.", actions);
+    heading(panel, "Hauptversammlung", "Regiebuch, Material und Wahlplanung gemeinsam pflegen.", actions);
     const guide = api.cloud
       ? "Die Teamversion startet ohne öffentlich eingebettete Unterlagen. Vorhandene Informationen können über ein privates Gesamtbackup importiert werden. Zuständigkeiten, historische Datumsangaben und Beschlussmarkierungen vor der nächsten HV prüfen. Neue Sitzungen und Aufgaben ergänzen oder die Aufgaben einer vorhandenen HV mit „Nächste HV: Aufgaben kopieren“ übernehmen; Fristen und Status werden dabei zurückgesetzt. Protokolle werden nicht kopiert."
-      : isAgm
-      ? "Die Vorlage enthält 37 Ablaufpunkte, 14 Materialpunkte und 6 Wahlprüfungen. Namen, Uhrzeiten, Jahreszahlen und Sprechtexte wurden übernommen und sind editierbar. Dateiname 2025, Überschrift 25.05.2024, Wahlplanung bis 2026: bitte vor Verwendung prüfen. Das HV-Datum ist offen. „Beschluss erforderlich“ ist kein bestätigter Beschluss. Für die nächste HV Aufgaben kopieren: Status und Fristen werden zurückgesetzt; Zuständigkeiten, Uhrzeiten und Aufgabenhinweise bleiben zur Überarbeitung erhalten. Alte Sitzungsnotizen und Protokolle werden nicht kopiert. Die Materialliste „früher“ und ehemalige Mitglieder wurden nicht als neue Aufgaben importiert."
-      : "Sitzung mit Datum, Teilnehmenden und Protokoll anlegen. Aufgaben erhalten Zuständigkeit, Frist und Status. Die offene Aufgabenliste bündelt unerledigte Punkte aus allen Sitzungen; auf den Sitzungstitel klicken, um zur zugehörigen Sitzung zu wechseln. Es wurden keine Sitzungen oder Protokolle erfunden.";
-    panel.append(details("So nutzen Sie diesen Bereich / Quellenhinweise", !isAgm && api.cloud
-      ? "Neue Sitzung mit Datum, Teilnehmenden und Protokoll anlegen. Aufgaben erhalten Zuständigkeit, Frist und Status. Die offene Aufgabenliste bündelt unerledigte Punkte aus allen Sitzungen. Änderungen werden gemeinsam in Supabase gespeichert; bei Speicherkonflikten Entwurf kopieren und Teamdaten neu laden."
-      : guide));
+      : "Die Vorlage enthält 37 Ablaufpunkte, 14 Materialpunkte und 6 Wahlprüfungen. Namen, Uhrzeiten, Jahreszahlen und Sprechtexte wurden übernommen und sind editierbar. Dateiname 2025, Überschrift 25.05.2024, Wahlplanung bis 2026: bitte vor Verwendung prüfen. Das HV-Datum ist offen. „Beschluss erforderlich“ ist kein bestätigter Beschluss. Für die nächste HV Aufgaben kopieren: Status und Fristen werden zurückgesetzt; Zuständigkeiten, Uhrzeiten und Aufgabenhinweise bleiben zur Überarbeitung erhalten. Alte Sitzungsnotizen und Protokolle werden nicht kopiert. Die Materialliste „früher“ und ehemalige Mitglieder wurden nicht als neue Aufgaben importiert.";
+    panel.append(details("So nutzen Sie diesen Bereich / Quellenhinweise",guide));
     if (!state) return;
-    const summary = el("p", "record-count", `${meetings.length} ${isAgm ? "Hauptversammlungen" : "Vorstandssitzungen"} · ${meetings.reduce((count, item) => count + item.tasks.filter((task) => task.status !== "done").length, 0)} offene Aufgaben`);
+    const summary = el("p", "record-count", `${meetings.length} Hauptversammlungen · ${meetings.reduce((count, item) => count + item.tasks.filter((task) => task.status !== "done").length, 0)} offene Aufgaben`);
     panel.append(summary);
     const chooser = el("div", "meeting-toolbar");
     const select = el("select");
-    select.setAttribute("aria-label", isAgm ? "Hauptversammlung auswählen" : "Vorstandssitzung auswählen");
+    select.setAttribute("aria-label", "Hauptversammlung auswählen");
     select.append(...meetings.map((item) => new Option(`${item.title} · ${displayDate(item.date)}`, item.id)));
     select.value = selected[kind] || "";
     select.disabled = !meetings.length;
@@ -382,21 +384,15 @@
       }, "text-button danger"));
     panel.append(chooser);
     const taskContainer = el("div");
-    const openTasks = el("section", "management-card");
-    openTasks.id = "board-open-tasks";
-    const drawTasks = () => {
-      if (meeting) taskTable(kind, meeting, taskContainer);
-      if (!isAgm) openBoardTasks(openTasks);
-    };
+    const drawTasks = () => { if (meeting) taskTable(kind, meeting, taskContainer); };
     panel.append(filterControls(kind, TASK_STATUS, drawTasks));
-    if (!isAgm) panel.append(openTasks);
     if (!meeting) {
-      panel.append(el("p", "management-empty", isAgm ? "Noch keine HV. Eine neue Hauptversammlung hinzufügen." : "Noch keine Vorstandssitzung. Beginnen Sie mit „Sitzung hinzufügen“."));
+      panel.append(el("p", "management-empty", "Noch keine HV. Eine neue Hauptversammlung hinzufügen."));
       drawTasks();
       return;
     }
     const card = el("article", "management-card");
-    card.id = isAgm ? "agm-meeting-detail" : "board-meeting-detail";
+    card.id = "agm-meeting-detail";
     card.append(el("h2", "", meeting.title), el("p", "record-meta", `${displayDate(meeting.date)} · ${meeting.location || "Ort offen"}`));
     if (meeting.participants) card.append(el("p", "preserve-lines", `Teilnehmende: ${meeting.participants}`));
     if (meeting.notes) card.append(details("Organisation / Quellenhinweise", meeting.notes));
@@ -460,16 +456,24 @@
   }
 
   function refresh() {
-    if (!api) return;
-    if (activeSection === "agm") renderMeetings("agms");
-    if (activeSection === "board") renderMeetings("meetings");
+    if (!api || flow?.dirty()) return;
+    if (!api.get()) {
+      $("section-home").replaceChildren(el("h1","","Daten nicht verfügbar"),el("p","","Über Einstellungen & Sicherung ein Gesamtbackup laden."));
+      return;
+    }
+    flow?.render(activeSection);
+    if (activeSection === "agm") renderAgm();
+
     if (activeSection === "resolutions") renderResolutions();
   }
 
   function init(controller) {
     api = controller;
+    flow = window.createWorkflow({api, el, button, heading, displayDate, selected, editMeeting, editTask, editResolution,
+      updateMeeting, commit, openEditor, refresh, taskTable, TASK_STATUS});
     for (const item of document.querySelectorAll("[data-section]")) {
-      item.addEventListener("click", () => {
+      item.addEventListener("click", async () => {
+        if (flow.dirty() && !await flow.flush()) return;
         activeSection = item.dataset.section;
         for (const [section] of Object.entries(LABELS)) $(`section-${section}`).hidden = section !== activeSection;
         for (const link of document.querySelectorAll("[data-section]")) {
@@ -480,17 +484,20 @@
         }
         $("current-section").textContent = LABELS[activeSection];
         const templates = $("add-templates");
-        if (templates) templates.hidden = activeSection !== "yearplan" || api.cloud;
+        if (templates) templates.hidden = activeSection !== "yearplan" || api.cloud || !window.NAKA_TEMPLATE_ACTIVITIES?.length;
         refresh();
         const heading = $(`section-${activeSection}`).querySelector("h1");
+        if (!heading) return;
         heading.tabIndex = -1;
         heading.focus({ preventScroll: true });
         if (activeSection === "yearplan") requestAnimationFrame(api.onShowPlanner);
       });
     }
+    document.querySelector('[data-section="home"]').click();
+    api.renderPlan();
     $("management-form").addEventListener("submit", (event) => { event.preventDefault(); submitEditor(); });
     for (const id of ["management-close", "management-cancel"]) $(id).addEventListener("click", () => $("management-dialog").close());
   }
 
-  window.NAKA_MANAGEMENT = { validate, createInitial, init, refresh };
+  window.NAKA_MANAGEMENT = { validate, createInitial, init, refresh, dirty: () => flow?.dirty(), flush: () => flow.flush(), plan: (...args) => flow?.plan(...args), mark: a => flow.mark(a) };
 })();

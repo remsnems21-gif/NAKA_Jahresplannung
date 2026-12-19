@@ -1,26 +1,28 @@
 # NAKA Planung & Organisation
 
-Two modes are available in version **2026.11.12.4**:
+Two modes are available in version **2026.11.12.5**:
 
 - **Offline:** Open the root `index.html` directly as a local file in Edge, Chrome or Firefox. No installation, server, account or internet connection is required. Keep the original local catalogs with the app.
 - **Shared website:** Build and publish the clean `dist` frontend. Supabase provides email/password login and a private shared database. Internet access is required; team data and login tokens are kept in memory, not browser storage. Reloading requires signing in again.
 
 See [Supabase and GitHub Pages setup](#supabase-and-github-pages-setup) before publishing. Do not publish the workspace root or the internal source documents.
 
-The German-language app has four sidebar sections: **Jahresplanung**, **Hauptversammlung**, **Beschlussliste** and **Vorstandssitzungen**. For offline use keep `index.html`, `styles.css`, `app.js`, `cloud.js`, `template-activities.js`, `management.js` and `management-data.js` together. The public website deliberately omits both source catalogs.
+The German interface includes **Übersicht**, **Jahresplanung**, **Sitzungen**, **Pendenzen**, **Beschlüsse** and **Hauptversammlung**. Keep index.html, styles.css, app.js, workflow.js, management.js and cloud.js together. Optional private catalogs template-activities.js and management-data.js are excluded from the web build. Without them a new offline workspace starts empty.
+
+**Before upgrading**, export a Gesamtbackup from the existing app and close older tabs for all team members. Legacy v1 backups are accepted. Older software would discard new fields on save. The shared database still uses the existing version 1 payload and revision checks. No SQL migration is needed.
 
 The annual planner follows the structure of `Vorlage/Plandiagramm Jahresplanung.xls`: activity, responsible person, yearly timeline and the four planning types (Fixpunkt, Handlungsphase, ungefährer Termin, laufend).
 
 ## Activities from the templates
 
-On the first launch, the app adds 36 template entries for the current year, preserving any existing activities:
+With the private catalogs on first launch, the app adds 36 template entries for the current year, preserving any existing activities:
 
 - 28 annual-planning entries from the latest sheet, `2015-2016`. Earlier versions are not duplicated. Separate recurring dates and colored phases remain separate entries; section headings and "see separate diagram" references are not activities.
 - 8 training-control activities.
 
 The catalog contains only blue fixed dates and green action phases. Full-year, purple **Laufend** and yellow **Ungefährer Termin** entries were removed previously. All 84 remaining newsletter-related entries have now also been removed: 68 detailed newsletter tasks and 16 newsletter/newsflash preparation, translation and dispatch phases from annual planning. The original workbook files remain unchanged.
 
-App version **2026.11.12.4** retains the existing one-time planner updates. Cleanup revision 2 removes newsletter/newsflash entries identified by their title, area or original generated newsletter ID, including renamed imported tasks. Unrelated personal activities, retained edits, deletions and import history remain intact. The earlier purple/yellow/full-year cleanup runs only when upgrading a plan older than revision 1, so deliberate edits made after that update are preserved. Cleanup history is included in backups; old backups receive the appropriate updates with a removal count shown before confirmation.
+App version **2026.11.12.5** retains the existing one-time planner updates. Cleanup revision 2 removes newsletter/newsflash entries identified by their title, area or original generated newsletter ID, including renamed imported tasks. Unrelated personal activities, retained edits, deletions and import history remain intact. The earlier purple/yellow/full-year cleanup runs only when upgrading a plan older than revision 1, so deliberate edits made after that update are preserved. Cleanup history is included in backups; old backups receive the appropriate updates with a removal count shown before confirmation.
 
 For another selected year, choose **Vorlagen hinzufügen**. Each year is imported only once: reloading or pressing the button again does not restore deleted entries or overwrite edits. This import history is included in backups.
 
@@ -66,9 +68,11 @@ Search full text/references/notes, filter by topic or validity, and add, edit or
 
 ## Vorstandssitzungen
 
-This area starts empty: no existing meetings, minutes or outcomes were fabricated. Add meetings with dates, locations, participants, organizational notes and plain-text minutes. Manage linked tasks with owners, deadlines, status and results. **Offene Aufgaben aus allen Sitzungen** combines all unfinished tasks, sorted by deadline, and links back to their meeting. Task search also filters this central list; the status filter applies to the selected meeting's checklist. Minutes and task notes can be expanded for reading or printing.
+Use Übersicht → Sitzung planen to create an agenda. Under Vorschläge, choose the date range and add individual pending tasks or activities. In Jahresplanung switch between chart, month, list and upcoming activities. Copies for the following year need confirmation of dates. Linked tasks remain in their original meeting.
 
-All three new sections include a short **So nutzen Sie … / Quellenhinweise** explanation. Their bundled source information is imported only when management data is first initialized. Reloading does not overwrite edits or restore deleted records, including when a restored backup intentionally contains empty lists. The supplied Excel and Word documents remain unchanged; subsequent document changes are not imported automatically.
+One person leads the session. Start it, record results, add tasks or decisions and advance or defer each point. Wait for the save indicator. If a team write conflicts, copy the unsaved text before reloading team data. A review draft can be edited or regenerated. Regeneration replaces manual changes. Completing the minutes freezes a text snapshot. Print it with the browser PDF option. A next date creates a meeting if needed. Deferred items carry forward.
+
+Run `python tests/workflow.py` with Chromium and Python Playwright installed. It uses synthetic data, local routes and a simulated offline protocol, then runs the mock connector suite.
 
 ## Saving and backups
 
@@ -76,11 +80,11 @@ All three new sections include a short **So nutzen Sie … / Quellenhinweise** e
 
 The VS Code preview and Microsoft Edge have separate saved plans. Open `C:\Code\NAKA Jahresplanung\index.html` in Edge and reload with **Ctrl+F5** to load the updated app. The version is shown below the planner; its scripts and stylesheet have versioned URLs to avoid stale cached assets. The one-time cleanup applies in Edge too, but personal activity changes still do not synchronize between browsers: use backup export/import to transfer them.
 
-**Export backups regularly.** **Gesamtbackup exportieren** includes all four sections, all years, minutes, linked tasks, source notes and import history, regardless of the visible filters. Offline data is saved together under the existing `naka-yearplan-v1` browser-storage key. In team mode it is saved together in Supabase instead. A failed write does not apply the attempted change.
+**Export backups regularly.** **Gesamtbackup exportieren** includes all records, all years, minutes, linked tasks, source notes and import history, regardless of the visible filters. Offline data is saved together under the existing `naka-yearplan-v1` browser-storage key. In team mode it is saved together in Supabase instead. A failed write does not apply the attempted change.
 
-Loading a validated new backup replaces all four sections after confirmation. **Older planner-only version-1 backups replace only the annual activities and leave the three management areas intact.** Older backups without provisional flags or import history remain supported. Invalid management data, duplicate IDs, invalid calendar dates, unknown statuses and unsupported versions reject the entire import before anything is changed. Files are limited to 5 MB. Corrupt local data blocks edits until a valid backup is restored; it is not silently overwritten.
+Loading a validated new backup replaces all records after confirmation. **Older planner-only version-1 backups replace only the annual activities and leave the three management areas intact.** Older backups without provisional flags or import history remain supported. Invalid management data, duplicate IDs, invalid calendar dates, unknown statuses and unsupported versions reject the entire import before anything is changed. Files are limited to 5 MB. Corrupt local data blocks edits until a valid backup is restored; it is not silently overwritten.
 
-The bundled catalogs are snapshots, not live Excel/Word imports. Excel/Word import/export, file attachments, cloud synchronization and multi-user editing are not included. Minutes are editable plain text; use the area's print button to print the visible information and expand notes beforehand if needed.
+The bundled catalogs are snapshots, not live Excel/Word imports. Excel/Word import/export, file attachments, and simultaneous text editing are not included. Minutes are editable plain text; use the area's print button to print the visible information and expand notes beforehand if needed.
 
 The offline version uses no network services. The shared version contacts only the configured Supabase project; no external JavaScript libraries or fonts are loaded.
 
@@ -124,7 +128,7 @@ Run in PowerShell:
 .\build-web.ps1
 ```
 
-The build produces exactly seven files under `dist`: HTML, stylesheet, application scripts, Supabase's public configuration and `.nojekyll`. It never copies `Vorlage`, `management-data.js`, `template-activities.js`, backups or source records. It can safely overwrite a previous build; if unexpected files exist in `dist`, it stops for inspection without deleting them. The `.gitignore` also excludes internal catalogs, source documents, backups and generated output.
+The build produces exactly eight files under `dist`: HTML, stylesheet, application scripts, Supabase's public configuration and `.nojekyll`. It never copies `Vorlage`, `management-data.js`, `template-activities.js`, backups or source records. It can safely overwrite a previous build; if unexpected files exist in `dist`, it stops for inspection without deleting them. The `.gitignore` also excludes internal catalogs, source documents, backups and generated output.
 
 Publish using the included [.github/workflows/pages.yml](.github/workflows/pages.yml). After pushing the tracked source files to `main`, set **Repository Settings > Pages > Source** to **GitHub Actions**, then run the workflow or push again. It builds and uploads **only `dist`**. Do not select deployment from the repository root.
 
@@ -146,7 +150,7 @@ Invitations and password-recovery links open the app's password form. The app re
 
 1. In your existing offline app, export a **Gesamtbackup**. Keep that file private.
 2. Open the published app, sign in with an approved account, and choose **Backup laden**.
-3. Confirm replacement of the shared workspace. The approved team then sees the same four areas.
+3. Confirm replacement of the shared workspace. The approved team then sees the same six areas.
 
 The web version starts empty on purpose. It never silently uploads browser-local records or includes historical source documents in publicly downloadable assets.
 
