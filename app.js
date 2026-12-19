@@ -114,6 +114,7 @@
     saving = true;
     $("save-status").textContent = cloud.enabled ? "Teamdaten werden gespeichert …" : "Wird gespeichert …";
     try {
+      nextManagement = window.NAKA_HV.reconcilePlan(nextManagement,next);
       const payload = { version: 1, activities: next, templateImports: imports, catalogRevision: revision, management: nextManagement };
       if (cloud.enabled) await cloud.save(payload);
       else localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -204,7 +205,7 @@
 
   function yearActivities() {
     const { start, end } = bounds();
-    return activities.filter((activity) => parseDate(activity.start) < end && parseDate(activity.end) >= start);
+    return [...activities,...window.NAKA_HV.calendar(management)].filter((activity) => parseDate(activity.start) < end && parseDate(activity.end) >= start);
   }
 
   function percent(time) {
@@ -274,13 +275,13 @@
       meta.append(badge);
     }
     info.append(title, meta);
-    if (!activity.owner) {
+    if (!activity.owner && (!activity.source || activity.source.t)) {
       detail.classList.add("attention");
       detail.textContent = "Zuständigkeit offen";
     }
     const mark = make("button", "mark-plan", "Für nächste Vorstandssitzung vormerken");
     mark.onclick = () => window.NAKA_MANAGEMENT.mark(activity);
-    info.append(mark);
+    if (!activity.source) info.append(mark);
 
     const track = make("div", "row-track");
     for (let month = 1; month < 12; month++) {
@@ -307,7 +308,8 @@
     bar.addEventListener("click", () => openEditor(activity));
     track.append(bar);
     const actions = make("div", "row-actions");
-    actions.append(
+    if (activity.source) actions.append(iconButton("arrow", "Quelle öffnen", () => openEditor(activity)));
+    else actions.append(
       iconButton("edit", `${activity.title} bearbeiten`, () => openEditor(activity)),
       iconButton("trash", `${activity.title} löschen`, async () => {
         if (confirm(`Aktivität „${activity.title}“ endgültig löschen?`)) {
@@ -342,7 +344,7 @@
     const categories = [...new Set(annual.map((activity) => activity.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
     $("category-filter").replaceChildren(new Option("Alle Bereiche", ""), ...categories.map((name) => new Option(name, name)));
     if (categories.includes(category)) $("category-filter").value = category;
-    const allCategories = [...new Set(activities.map((activity) => activity.category).filter(Boolean))];
+    const allCategories = [...new Set(["HV",...activities.map((activity) => activity.category).filter(Boolean)])];
     $("category-suggestions").replaceChildren(...allCategories.map((name) => new Option(name, name)));
     const query = $("search").value.trim().toLocaleLowerCase("de");
     const selectedCategory = $("category-filter").value;
@@ -385,6 +387,7 @@
       showError("Bearbeitung derzeit nicht möglich. Bitte laufende Vorgänge abwarten oder die Fehlermeldung beachten.");
       return;
     }
+    if (activity?.source) return window.NAKA_MANAGEMENT.openSource(activity);
     editingId = activity ? activity.id : null;
     $("activity-form").reset();
     $("form-error").textContent = "";
@@ -519,7 +522,7 @@
     activities = restored.activities;
     templateImports = restored.templateImports;
     catalogRevision = restored.catalogRevision;
-    management = restored.management ?? initialManagement();
+    management = window.NAKA_HV.reconcilePlan(restored.management ?? initialManagement(),activities);
     templatesInitialized = Object.hasOwn(data, "templateImports");
   }
 
@@ -554,6 +557,11 @@
   }
   window.NAKA_MANAGEMENT.init({
     get: () => management,
+    showYear: value => {
+      year = Number(value);
+      $("search").value = $("category-filter").value = $("status-filter").value = "";
+      render();
+    },
     activities: () => activities, editActivity: openEditor, renderPlan: render,
     copyActivity: async (activity) => {
       const shift = (date) => templateDate(date.slice(5), Number(date.slice(0, 4)) + 1);

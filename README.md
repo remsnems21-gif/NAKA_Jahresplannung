@@ -1,13 +1,13 @@
 # NAKA Planung & Organisation
 
-Two modes are available in version **2026.11.12.5**:
+Two modes are available in version **2026.11.12.7**:
 
 - **Offline:** Open the root `index.html` directly as a local file in Edge, Chrome or Firefox. No installation, server, account or internet connection is required. Keep the original local catalogs with the app.
 - **Shared website:** Build and publish the clean `dist` frontend. Supabase provides email/password login and a private shared database. Internet access is required; team data and login tokens are kept in memory, not browser storage. Reloading requires signing in again.
 
 See [Supabase and GitHub Pages setup](#supabase-and-github-pages-setup) before publishing. Do not publish the workspace root or the internal source documents.
 
-The German interface includes **Übersicht**, **Jahresplanung**, **Sitzungen**, **Pendenzen**, **Beschlüsse** and **Hauptversammlung**. Keep index.html, styles.css, app.js, workflow.js, management.js and cloud.js together. Optional private catalogs template-activities.js and management-data.js are excluded from the web build. Without them a new offline workspace starts empty.
+The German interface includes **Übersicht**, **Jahresplanung**, **Sitzungen**, **Pendenzen**, **Beschlüsse** and **Hauptversammlung**. Keep index.html, styles.css, app.js, hv.js, workflow.js, management.js and cloud.js together. Optional private catalogs template-activities.js and management-data.js are excluded from the web build. Without them a new offline workspace starts empty.
 
 **Before upgrading**, export a Gesamtbackup from the existing app and close older tabs for all team members. Legacy v1 backups are accepted. Older software would discard new fields on save. The shared database still uses the existing version 1 payload and revision checks. No SQL migration is needed.
 
@@ -22,7 +22,7 @@ With the private catalogs on first launch, the app adds 36 template entries for 
 
 The catalog contains only blue fixed dates and green action phases. Full-year, purple **Laufend** and yellow **Ungefährer Termin** entries were removed previously. All 84 remaining newsletter-related entries have now also been removed: 68 detailed newsletter tasks and 16 newsletter/newsflash preparation, translation and dispatch phases from annual planning. The original workbook files remain unchanged.
 
-App version **2026.11.12.5** retains the existing one-time planner updates. Cleanup revision 2 removes newsletter/newsflash entries identified by their title, area or original generated newsletter ID, including renamed imported tasks. Unrelated personal activities, retained edits, deletions and import history remain intact. The earlier purple/yellow/full-year cleanup runs only when upgrading a plan older than revision 1, so deliberate edits made after that update are preserved. Cleanup history is included in backups; old backups receive the appropriate updates with a removal count shown before confirmation.
+App version **2026.11.12.7** retains the existing one-time planner updates. Cleanup revision 2 removes newsletter/newsflash entries identified by their title, area or original generated newsletter ID, including renamed imported tasks. Unrelated personal activities, retained edits, deletions and import history remain intact. The earlier purple/yellow/full-year cleanup runs only when upgrading a plan older than revision 1, so deliberate edits made after that update are preserved. Cleanup history is included in backups; old backups receive the appropriate updates with a removal count shown before confirmation.
 
 For another selected year, choose **Vorlagen hinzufügen**. Each year is imported only once: reloading or pressing the button again does not restore deleted entries or overwrite edits. This import history is included in backups.
 
@@ -46,7 +46,7 @@ The app includes a short, collapsible **So nutzen Sie die Jahresplanung** guide 
 
 ## Hauptversammlung
 
-The first launch of the expanded app adds an editable **HV – Regiebuch (Vorlage)** record from `Vorlage/Regiebuch HV 2025.xlsx`, without changing the annual planner:
+With the optional private catalog, first launch adds an editable **HV – Regiebuch (Vorlage)** record from `Vorlage/Regiebuch HV 2025.xlsx`, without changing the annual planner:
 
 - 37 agenda/runbook points, preserving titles, responsible people, explicit times, speaking notes and the seven original decision-required markers.
 - 14 material checklist items above the source's **früher** divider. Old packing marks are retained as notes, not treated as completed tasks or assigned owners.
@@ -54,9 +54,11 @@ The first launch of the expanded app adds an editable **HV – Regiebuch (Vorlag
 
 **The filename and contents disagree:** the heading says **25.05.2024 in Bern**, while the filename says 2025 and election planning extends to 2026. The meeting date is therefore left unset. Names, dues, years and speaking notes are historical source information, not verified current facts. All tasks start open. A decision-required marker is not a recorded vote or outcome.
 
-Select an HV, edit its title/date/location/participants/notes/minutes, and add, edit or delete tasks. Tasks have an area, owner, optional deadline and agenda time, status, decision flag and notes/results. Material items use the same status control as other tasks.
+Die undatierte historische Vorlage bleibt im Auswahlmenü. Sie erzeugt keine Pendenzen. Beim Öffnen wird die nächste HV angezeigt. In der **Planungshilfe** zuerst die gewünschten Punkte markieren und dann die Auswahl übernehmen. Vorgeschlagene Fristen sind frei änderbare Planungshilfen. Vorjahresaktivitäten aus dem Bereich HV liefern nur Titel. Aus Vorlagen werden keine alten Personenzuordnungen, Fristen, Abstimmungsergebnisse oder internen Notizen importiert.
 
-**Nächste HV: Aufgaben kopieren** creates a separate editable meeting from the selected HV. Task titles, owners, times, areas, decision flags and task notes are copied; statuses reset to open and deadlines are cleared. Meeting date, location, participants, meeting notes and minutes are not copied. Review all copied information for the new year. **HV hinzufügen** creates an empty HV instead. Deleting a meeting also deletes its tasks and minutes after confirmation.
+**Vorbereitung** und **Nachbereitung** verwenden dieselben Aufgaben wie die Pendenzenliste. Offene Aufgaben mit relativer Frist folgen dem HV-Datum. Fest eingetragene Daten und erledigte Aufgaben bleiben beim Verschieben unverändert. Im Jahresplan erscheinen Sitzungen, HV und Aufgaben mit Frist direkt aus der Quelle. Bestehende Jahresplanaktivitäten im Bereich HV oder Hauptversammlung sind bei genau einer datierten HV in ihrem Startjahr mit ihr verknüpft. Bei mehreren HV im selben Jahr bleiben sie im Jahresplan.
+
+Im **Regiebuch** lassen sich Ergebnisse und Beschlüsse je Traktandum erfassen. Ablaufpunkte zählen nicht als offene Aufgaben. Das HV-Protokoll folgt den Ergebnissen, Beschlüssen und offenen Aufgaben. Interne Hinweise werden nicht in den Text eingebaut. Ein manuell gespeicherter Entwurf bleibt bestehen, bis er neu erstellt wird. Ein abgeschlossenes Protokoll bleibt als Text erhalten. Mit **Nächste HV aus dieser Planung** werden Titel, Bereiche, Rollen im Ablauf, Uhrzeiten, relative Regeln und Verantwortliche der echten HV kopiert. Prüft sie vor dem Einsatz. Es werden keine Ergebnisse und festen Termine übernommen.
 
 ## Beschlussliste
 
@@ -77,6 +79,8 @@ Run `python tests/workflow.py` with Chromium and Python Playwright installed. It
 ### Sitzungsart und Anwesenheit
 
 Unter **Sitzungen → Sitzung planen** zwischen Vorstandssitzung und Working Session wählen. Bei einer Working Session werden drei kurze Traktanden angelegt. Weitere Termine und Aufgaben sind unter Vorschläge verfügbar. Vertagungen und Folgetermine bleiben bei derselben Sitzungsart.
+
+Bei noch nicht bearbeiteten Vorstandssitzungen wird der nächste HV-Termin als Traktandum verknüpft. Offene Jahresplanaktivitäten im gewählten Zeitraum werden automatisch ergänzt, auch wenn sie nach der Sitzungsvorbereitung eingetragen wurden. Die Voreinstellung beträgt 60 Tage ab Sitzung. **Nur manuell** schaltet die automatische Übernahme der Jahresplanaktivitäten aus. Entfernte Traktanden bleiben als Vorschläge verfügbar. Bei Working Sessions werden keine zusätzlichen Jahresplantraktanden automatisch eingefügt.
 
 Unter **Teilnehmende & Sitzung** die Anwesenden und die Protokollführung getrennt auswählen. Weitere Personen können als Text ergänzt werden. Nach Änderungen einen bereits bearbeiteten Protokollentwurf prüfen. Die Personenauswahl ist keine Zugriffsbeschränkung. Die Liste stammt aus dem geschützten Arbeitsbereich (management.roster), gehört zum privaten Gesamtbackup und darf nicht in den öffentlichen Quellcode gelangen.
 
@@ -140,7 +144,7 @@ Run in PowerShell:
 .\build-web.ps1
 ```
 
-The build produces exactly eight files under `dist`: HTML, stylesheet, application scripts, Supabase's public configuration and `.nojekyll`. It never copies `Vorlage`, `management-data.js`, `template-activities.js`, backups or source records. It can safely overwrite a previous build; if unexpected files exist in `dist`, it stops for inspection without deleting them. The `.gitignore` also excludes internal catalogs, source documents, backups and generated output.
+The build produces exactly nine files under `dist`: HTML, stylesheet, application scripts, Supabase's public configuration and `.nojekyll`. It never copies `Vorlage`, `management-data.js`, `template-activities.js`, backups or source records. It can safely overwrite a previous build; if unexpected files exist in `dist`, it stops for inspection without deleting them. The `.gitignore` also excludes internal catalogs, source documents, backups and generated output.
 
 Publish using the included [.github/workflows/pages.yml](.github/workflows/pages.yml). After pushing the tracked source files to `main`, set **Repository Settings > Pages > Source** to **GitHub Actions**, then run the workflow or push again. It builds and uploads **only `dist`**. Do not select deployment from the repository root.
 

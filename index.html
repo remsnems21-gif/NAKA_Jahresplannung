@@ -6,13 +6,14 @@
   <meta name="theme-color" content="#153a35">
   <title>NAKA · Planung & Organisation</title>
   <meta name="referrer" content="no-referrer">
-  <link rel="stylesheet" href="styles.css?v=20261112-6">
-  <script src="template-activities.js?v=20261112-6" defer></script>
-  <script src="management-data.js?v=20261112-6" defer></script>
-  <script src="cloud.js?v=20261112-6" defer></script>
-  <script src="workflow.js?v=20261112-6" defer></script>
-  <script src="management.js?v=20261112-6" defer></script>
-  <script src="app.js?v=20261112-6" defer></script>
+  <link rel="stylesheet" href="styles.css?v=20261112-7">
+  <script src="template-activities.js?v=20261112-7" defer></script>
+  <script src="management-data.js?v=20261112-7" defer></script>
+  <script src="cloud.js?v=20261112-7" defer></script>
+  <script src="hv.js?v=20261112-7" defer></script>
+  <script src="workflow.js?v=20261112-7" defer></script>
+  <script src="management.js?v=20261112-7" defer></script>
+  <script src="app.js?v=20261112-7" defer></script>
 </head>
 <body>
   <section id="auth-panel" class="auth-panel" hidden aria-labelledby="auth-title">
@@ -125,7 +126,7 @@
       <section id="section-resolutions" aria-label="Beschlussliste" hidden></section>
       <section id="section-board" aria-label="Vorstandssitzungen" hidden></section>
       <section class="bottom-bar"><div><svg><use href="#i-check"/></svg><span id="save-status" role="status">Änderungen werden automatisch lokal gespeichert.</span></div><details><summary>Einstellungen &amp; Sicherung</summary><div class="backup-actions"><button id="add-templates" class="text-button"><svg><use href="#i-calendar"/></svg>Vorlagen hinzufügen</button><button id="import" class="text-button"><svg><use href="#i-upload"/></svg>Backup laden</button><button id="export" class="text-button"><svg><use href="#i-download"/></svg>Gesamtbackup exportieren</button></div></details></section>
-      <p class="storage-hint">App-Version 2026.11.12.6 · <span id="storage-description">Alle Bereiche werden lokal in diesem Browser gespeichert. Regelmäßig ein Gesamtbackup exportieren, bevor Sie Browserdaten löschen oder das Gerät wechseln.</span></p>
+      <p class="storage-hint">App-Version 2026.11.12.7 · <span id="storage-description">Alle Bereiche werden lokal in diesem Browser gespeichert. Regelmäßig ein Gesamtbackup exportieren, bevor Sie Browserdaten löschen oder das Gerät wechseln.</span></p>
     </div>
   </main>
 
@@ -133,7 +134,7 @@
     <form id="activity-form">
       <div class="dialog-heading"><div><div class="eyebrow">JAHRESPLANUNG</div><h2 id="dialog-title">Aktivität hinzufügen</h2></div><button type="button" id="close-dialog" class="icon-button" aria-label="Schließen">×</button></div>
       <label>Aktivität <span class="required">*</span><input id="activity-title" name="title" maxlength="160" required placeholder="Was steht an?"></label>
-      <div class="form-grid"><label>Bereich<input id="activity-category" name="category" maxlength="80" list="category-suggestions" placeholder="Bereich hinzufügen"></label><label>Verantwortlich<input id="activity-owner" name="owner" maxlength="120" placeholder="Person oder Team"></label></div>
+      <div class="form-grid"><label>Bereich<input id="activity-category" name="category" maxlength="80" list="category-suggestions" placeholder="Bereich hinzufügen"></label><label>Verantwortlich<input id="activity-owner" list="board-owners" name="owner" maxlength="120" placeholder="Person oder Team"></label></div>
       <datalist id="category-suggestions"></datalist>
       <div class="form-grid"><label>Von <span class="required">*</span><input id="activity-start" name="start" type="date" min="1900-01-01" max="2100-12-31" required></label><label>Bis <span class="required">*</span><input id="activity-end" name="end" type="date" min="1900-01-01" max="2100-12-31" required></label></div>
       <div class="form-grid"><label>Planungstyp<select id="activity-type" name="type"><option value="fixed">Fixpunkt</option><option value="phase">Handlungsphase</option><option value="approximate">Ungefährer Termin</option><option value="ongoing">Laufend</option></select></label><label>Status<select id="activity-status" name="status"><option value="planned">Geplant</option><option value="active">In Bearbeitung</option><option value="done">Abgeschlossen</option></select></label></div>
@@ -143,6 +144,7 @@
       <div class="dialog-footer"><button type="button" id="cancel-dialog" class="button secondary">Abbrechen</button><button type="submit" class="button primary">Aktivität speichern</button></div>
     </form>
   </dialog>
+  <datalist id="board-owners"></datalist>
   <dialog id="management-dialog" aria-labelledby="management-dialog-title">
     <form id="management-form">
       <div class="dialog-heading"><h2 id="management-dialog-title"></h2><button type="button" id="management-close" class="icon-button" aria-label="Schließen">×</button></div>

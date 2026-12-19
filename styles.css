@@ -78,3 +78,65 @@ dialog{border:1px solid #dce5df;border-radius:13px;padding:29px;width:min(560px,
 #management-fields .attendance-row label{display:grid;place-items:center;margin:0;min-height:42px;cursor:pointer}
 #management-fields .attendance-row input{width:21px;height:21px;margin:0;accent-color:var(--green);cursor:pointer}
 @media(max-width:520px){.attendance-row{grid-template-columns:minmax(0,1fr) 62px 58px;overflow-wrap:anywhere}.attendance-row strong{font-size:10px}}
+
+/* Hauptversammlung */
+#section-agm .page-heading .management-actions{max-width:100%;flex-wrap:wrap}
+#section-agm .flow-choice{font-size:14px;min-width:0;max-width:min(100%,340px);background:white;color:#23473e}
+#section-agm .flow-row>.flow-actions{max-width:100%}
+.hv-info{border-left:5px solid #297b60;background:linear-gradient(120deg,#fff,#eef7f1)}
+.hv-info h2{margin:5px 0;font-size:24px}
+.hv-info p{margin:6px 0 12px}
+.hv-info progress{accent-color:#1e775e;height:12px;max-width:540px;width:100%}
+.hv-info .flow-actions{margin-top:14px}
+.hv-more,.hv-cue{margin:14px 0 0;color:#476058;font-size:14px}
+#section-agm summary{cursor:pointer;font-weight:600;padding:8px 0}
+.hv-tabs{gap:8px}
+.hv-tabs .button{flex:1 1 145px}
+.hv-list{margin-top:16px}
+.hv-suggestions{margin-bottom:20px;background:#f5f8f7;padding:9px 18px;border-radius:10px;border:1px solid #e0eae6}
+.hv-suggestions>summary{color:#195d4c}
+.hv-suggestions p,.hv-cue p{font-size:14px}
+.hv-pack{background:white;border:1px solid #dfe9e5;border-radius:8px;margin:10px 0;padding:6px 14px}
+.hv-pack label{display:flex;align-items:center;gap:12px;cursor:pointer;min-height:44px;border-top:1px solid #edf2ef;padding:7px 0;font-size:14px}
+.hv-pack input{margin:0;width:19px;height:19px;accent-color:#236854;flex-shrink:0}
+.hv-pack small{margin-left:auto;color:#526d63;text-align:right}
+.hv-point{padding:15px 0}
+.hv-point .flow-actions{margin-top:14px}
+.hv-paper{border-top:1px solid var(--border);padding-top:22px}
+@media(max-width:600px){
+ .hv-tabs .button{flex-basis:44%;font-size:13px;padding:8px}
+ .hv-suggestions{padding:8px 11px}.hv-pack label{flex-wrap:wrap;gap:5px 10px}
+ .hv-pack label span{max-width:calc(100% - 30px)}
+ .hv-pack small{flex-basis:100%;text-align:left;margin-left:29px}
+ #section-agm .flow-choice{width:100%}
+ .hv-list .flow-row>.flow-actions{width:100%}
+}
+
+#section-agm .hv-missing{background:#fff6eb;color:#8e461e;border-color:#f2cfab}
+.hv-facts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:20px;align-items:center}
+.hv-progress p{font-size:14px}
+.hv-progress .flow-link{min-height:24px;padding:0}
+.hv-info>.flow-actions{margin-top:18px}
+.hv-facts .eyebrow{text-transform:uppercase;color:var(--green)}
+.hv-info progress{display:block;height:14px;margin-bottom:6px}
+.hv-tabs{position:sticky;top:0;z-index:6;background:#f5f7f8;padding:6px 0}
+.hv-list .flow-row>.flow-choice{flex:0 1 190px}
+.hv-list .flow-row>.flow-actions{flex:0 1 auto}
+@media(max-width:760px){
+ .hv-facts{grid-template-columns:minmax(0,1fr);gap:5px}
+ .hv-identity h2{margin-top:4px;font-size:20px}
+ .hv-info .hv-identity p{margin:0 0 5px}
+ .hv-info .hv-progress p{font-size:13px;margin:5px 0}
+ .hv-list .flow-row>.flow-choice{flex:auto}
+ .hv-info .flow-actions .button{font-size:12px;padding:7px;min-height:36px}
+ .hv-more{margin-top:6px}
+ .hv-tabs{gap:4px}
+ .hv-tabs .button{min-height:38px}
+ #section-agm .page-heading{gap:8px;margin-bottom:12px}
+ #section-agm .page-heading h1{font-size:26px}
+ #section-agm .page-heading .eyebrow,#section-agm .page-heading p{display:none}
+ #section-agm .page-heading .management-actions{width:100%}
+ #section-agm .page-heading select.flow-choice{flex:1;min-width:0}
+ #section-agm .flow-card{margin:10px 0}
+}
+@media print{.hv-tabs{position:static}}
