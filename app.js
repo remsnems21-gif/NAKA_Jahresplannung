@@ -572,6 +572,25 @@
     },
     activities: () => activities, editActivity: openEditor, renderPlan: render,
     assignActivity: (id,owner) => persist(activities.map(a => a.id === id ? validateActivity({...a,owner}) : a)),
+    previewYear: y => {
+      const original=activities, copies=[];
+      const source=original.filter(a=>a.start.slice(0,4)===String(y));
+      const shift=d=>templateDate(d.slice(5),Number(d.slice(0,4))+1);
+      const key=a=>JSON.stringify([a.title,a.start,a.end,a.category,a.owner]);
+      const seen=new Set(original.map(key));
+      for(const a of source){
+        if(a.end>="2100")continue;
+        const copy=validateActivity({...a,id:crypto.randomUUID(),start:shift(a.start),end:shift(a.end),
+          report:"",changedOn:"",changedAfter:"",provisional:true,status:"planned"});
+        if(!seen.has(key(copy)))copies.push(copy);
+        seen.add(key(copy));
+      }
+      return {copies,skipped:source.length-copies.length,save:async()=>{
+        if(original!==activities)return showError("Daten geändert. Vorschau erneut öffnen.");
+        if(!await persist([...original,...copies]))return false;
+        year=Number(y)+1;render();notify("Jahr übernommen. Bitte Termine prüfen.");return true;
+      }};
+    },
     copyActivity: async (activity) => {
       const shift = (date) => templateDate(date.slice(5), Number(date.slice(0, 4)) + 1);
       if (activity.end >= "2100") return showError("Das Folgejahr liegt ausserhalb des Planungszeitraums.");

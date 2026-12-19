@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $output = Join-Path $root 'dist'
-$assets = @('styles.css', 'app.js', 'management.js', 'workflow.js', 'journal.js', 'hv.js', 'cloud.js', 'supabase-config.js')
+$assets = @('styles.css', 'app.js', 'management.js', 'workflow.js', 'calendar.js', 'journal.js', 'hv.js', 'cloud.js', 'supabase-config.js')
 $expected = @('index.html', '.nojekyll') + $assets
 if (Test-Path -LiteralPath $output) {
     $existing = @(Get-ChildItem -LiteralPath $output -Force)

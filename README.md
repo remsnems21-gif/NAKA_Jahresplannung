@@ -1,15 +1,15 @@
 # NAKA Planung & Organisation
 
-Two modes are available in version **2026.11.12.9**:
+Two modes are available in version **2026.12.19.2**:
 
 - **Offline:** Open the root `index.html` directly as a local file in Edge, Chrome or Firefox. No installation, server, account or internet connection is required. Keep the original local catalogs with the app.
 - **Shared website:** Build and publish the clean `dist` frontend. Supabase provides email/password login and a private shared database. Internet access is required; team data and login tokens are kept in memory, not browser storage. Reloading requires signing in again.
 
 See [Supabase and GitHub Pages setup](#supabase-and-github-pages-setup) before publishing. Do not publish the workspace root or the internal source documents.
 
-The German interface includes **Übersicht**, **Jahresplanung**, **Sitzungen**, **Pendenzen**, **Beschlüsse** and **Hauptversammlung**. Keep index.html, styles.css, app.js, journal.js, hv.js, workflow.js, management.js and cloud.js together. Optional private catalogs template-activities.js and management-data.js are excluded from the web build. Without them a new offline workspace starts empty.
+The German interface includes **Übersicht**, **Jahresplanung**, **Sitzungen**, **Pendenzen**, **Beschlüsse** and **Hauptversammlung**. Keep index.html, styles.css, app.js, journal.js, hv.js, workflow.js, calendar.js, management.js and cloud.js together. Optional private catalogs template-activities.js and management-data.js are excluded from the web build. Without them a new offline workspace starts empty.
 
-**Before upgrading**, export a Gesamtbackup from the existing app and close older tabs for all team members. Legacy v1 backups are accepted. Older software would discard new fields on save. The shared database still uses the existing version 1 payload and revision checks. No SQL migration is needed.
+**Before upgrading**, export a Gesamtbackup from the existing app and close older tabs for all team members. Legacy v1 backups are accepted. Older software would discard new fields on save. The shared database still uses the existing version 1 payload and revision checks. The team calendar and preferences require the additional migration described below.
 
 The annual planner follows the structure of `Vorlage/Plandiagramm Jahresplanung.xls`: activity, responsible person, yearly timeline and the four planning types (Fixpunkt, Handlungsphase, ungefährer Termin, laufend).
 
@@ -22,7 +22,7 @@ With the private catalogs on first launch, the app adds 36 template entries for 
 
 The catalog contains only blue fixed dates and green action phases. Full-year, purple **Laufend** and yellow **Ungefährer Termin** entries were removed previously. All 84 remaining newsletter-related entries have now also been removed: 68 detailed newsletter tasks and 16 newsletter/newsflash preparation, translation and dispatch phases from annual planning. The original workbook files remain unchanged.
 
-App version **2026.11.12.9** retains the existing one-time planner updates. Cleanup revision 2 removes newsletter/newsflash entries identified by their title, area or original generated newsletter ID, including renamed imported tasks. Unrelated personal activities, retained edits, deletions and import history remain intact. The earlier purple/yellow/full-year cleanup runs only when upgrading a plan older than revision 1, so deliberate edits made after that update are preserved. Cleanup history is included in backups; old backups receive the appropriate updates with a removal count shown before confirmation.
+App version **2026.12.19.2** retains the existing one-time planner updates. Cleanup revision 2 removes newsletter/newsflash entries identified by their title, area or original generated newsletter ID, including renamed imported tasks. Unrelated personal activities, retained edits, deletions and import history remain intact. The earlier purple/yellow/full-year cleanup runs only when upgrading a plan older than revision 1, so deliberate edits made after that update are preserved. Cleanup history is included in backups; old backups receive the appropriate updates with a removal count shown before confirmation.
 
 For another selected year, choose **Vorlagen hinzufügen**. Each year is imported only once: reloading or pressing the button again does not restore deleted entries or overwrite edits. This import history is included in backups.
 
@@ -201,3 +201,18 @@ Team mode never falls back to local saving. Offline, permission, session and quo
 ### Validation
 
 Open [tests/cloud.html](tests/cloud.html) directly in a modern browser for synthetic cloud-connector tests. The test mocks every request and sends no credentials or records to Supabase. Live deployment still requires the SQL rules, approved accounts, redirect settings and an authenticated end-to-end check in your project.
+
+## NAKA 2.0 – Profil, Kalender und Erinnerungen
+
+Unter **Übersicht → Kalender verbinden** den eigenen Namen wählen. Die Ansicht «Meine Aufgaben» verwendet exakt diese Zuständigkeit. Im Offline-Modus gilt die Auswahl bis zum Neuladen. Alle Teammitglieder haben weiter Zugriff auf die gemeinsame Planung.
+
+ICS-Dateien sind Momentaufnahmen. Für Aktualisierungen den persönlichen Link als Internetkalender in Outlook, in Google Kalender unter «Weitere Kalender → Per URL» oder in Apple Kalender unter «Neues Kalenderabonnement» hinzufügen. Die Anbieter bestimmen den Aktualisierungsrhythmus. Der Link gibt Zugriff auf die ausgewählten Titel und Termine aller Jahre. Privat halten und bei Verlust widerrufen. Ein neuer Link ersetzt den bisherigen. Bereits importierte Daten können im Kalender verbleiben.
+
+«Jahr übernehmen» kopiert Aktivitäten mit Start im ausgewählten Jahr. Gleiche Titel, Zeiträume, Bereiche und Verantwortliche werden übersprungen. Der 29. Februar wird bei Bedarf zum 28. Februar. Sitzungen, Protokolle und Pendenzen werden nicht dupliziert.
+
+### Einrichtung für neue Teaminstallationen
+
+1. Nach setup.sql die einmalige Migration supabase/naka2.sql ausführen. Bei einer anderen Projekt-ID die URL im Cron-Auftrag, die Webkonfiguration und die CSP anpassen. Der private Snapshot enthält die Planungsdaten vor der Migration. Die persönlichen Einstellungen und Abo-Schlüssel sind vom exportierbaren Gesamtbackup getrennt.
+2. Die Edge Function naka-calendar mit index.js und der gemeinsamen calendar.js bereitstellen. Bei einem flachen Upload den relativen Import auf ./calendar.js ändern. JWT-Prüfung nur für diese Funktion deaktivieren. Sie prüft selbst den geheimen Abo-Schlüssel bzw. den Cron-Header. Keine Service-Schlüssel in die Web-App übernehmen.
+3. Für den optionalen Versand im Supabase Vault resend_api_key und naka_sender (verifizierte Resend-Absenderadresse) hinterlegen. Mitglieder aktivieren den Versand einzeln im Profil. Der Cron-Auftrag läuft um 07:00 UTC mit einem zweiten Versuch um 07:30 UTC. Ohne beide Einstellungen ruht der Versand. Eine Sammelmail enthält offene eigene Aufgaben und Aktivitäten 7 und 1 Tag vor Frist sowie 1 Tag danach. Fehler in den Edge-Function-Logs und den pg_net-Antworten prüfen.
+4. Vor der Veröffentlichung node tests/calendar.js, node tests/journal.js und python tests/workflow.py ausführen. Nur das von build-web.ps1 erstellte dist veröffentlichen.

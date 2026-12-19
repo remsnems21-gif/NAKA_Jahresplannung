@@ -202,3 +202,46 @@ dialog{border:1px solid #bfd6da;border-radius:13px;padding:29px;width:min(560px,
 .flow-hero .secondary{color:var(--naka-petrol)}
 .hv-info progress{accent-color:var(--naka-teal)}
 @media(max-width:520px){.auth-panel{padding:16px}.auth-card{padding:24px}.auth-card h1{font-size:26px}}
+
+/* NAKA 2 */
+:root{--border:#dce8eb;--primary:#056671;background:#f1f7f8}
+.flow-card,.flow-metric,.naka-modal,.year-progress{box-shadow:0 5px 18px #103d4810;border-radius:18px}
+.flow-stats{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.flow-metric{padding:16px;font-size:14px}
+.flow-metric.done{border-color:#20916f}
+.flow-metric.soon{border-left-color:#ef9028}
+.flow-metric.open{border-left-color:#3486ce}
+.year-progress{display:flex;align-items:center;gap:16px;background:white;color:var(--primary);border:1px solid var(--border);width:100%;margin:12px 0;padding:16px;font-weight:600;flex-wrap:wrap}
+.year-progress progress{flex:1;min-width:110px;accent-color:#008979}
+.deadline{font-size:13px;font-weight:650;border-radius:14px;padding:4px 10px;white-space:nowrap}
+.deadline.late{background:#ffe5e3;color:#992419}
+.deadline.soon{background:#fff0d7;color:#894400}
+.deadline.done{background:#d8f5e7;color:#126247}
+.deadline.future{background:#e5efff;color:#204f93}
+.deadline.none{background:#edf0f3;color:#485565}
+.naka-modal{border:0;width:min(560px,95vw);max-height:85dvh;color:#153a45;padding:24px}
+.naka-modal::backdrop{background:#102f4099}
+.naka-modal>.flow-actions:first-child{justify-content:space-between}
+.naka-modal :is(input,select){max-width:100%}
+.naka-modal input:not([type=checkbox]){width:100%;padding:10px}
+.naka-modal>label,.naka-modal>.flow-actions,.naka-modal>select{display:block;margin:14px 0}
+.naka-modal>.flow-actions{display:flex;flex-wrap:wrap}
+.naka-modal input[type=checkbox]{width:auto;accent-color:var(--primary)}
+.today-line{border-left:2px solid #d55520}
+.time-bar{box-shadow:0 2px 4px #04393f20}
+:focus-visible{outline:3px solid #d77720;outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){
+ .flow-metric,.button{transition:transform .15s,box-shadow .15s}
+ .flow-metric:hover,.button:hover{transform:translateY(-2px);box-shadow:0 6px 14px #18434e20}
+}
+@media(max-width:960px){.flow-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.flow-metric:last-child{grid-column:1/-1}}
+@media print{.flow-card,.flow-metric,.year-progress{box-shadow:none}.flow-row,.activity-row{break-inside:avoid}.naka-modal,#plan-modes{display:none!important}.deadline{color:black}}
+.legend span{padding:4px 8px;background:#f2f7fa;border-radius:7px;font-size:12px;color:#345563}
+.legend .phase{border:1px solid #399e94}
+.filters :is(select,input):focus{border-color:var(--naka-teal)}
+@media(max-width:760px){.filters select{min-height:42px}.legend{gap:5px}.naka-modal{padding:16px}}
+.workspace-nav .nav-item{border-radius:12px;min-height:44px}
+.nav-item.nav-active{background:#e0faf5;color:#064e58;border-color:#b3efe4;box-shadow:inset 4px 0 #35b5ae}
+.nav-item.nav-active span{color:#336569}
+.nav-item:not(.nav-active):hover{background:#ffffff20}
+@media(max-width:760px){.workspace-nav .nav-item{min-height:46px}}

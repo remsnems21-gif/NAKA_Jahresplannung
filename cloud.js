@@ -221,5 +221,5 @@
     setInterval(() => { if (!document.hidden && !changed) reload(); }, 20000);
   }
 
-  window.NAKA_CLOUD = { enabled, connect, save, watch };
+  window.NAKA_CLOUD = { enabled, connect, save, watch, url:config?.url, async preference(action, settings={}) { await ensureSession(); return request("/rest/v1/rpc/naka_profile",{authenticated:true,method:"POST",body:{action,settings}}); } };
 })();

@@ -6,7 +6,7 @@ window.createWorkflow = function ({api, responsibility, el, button, heading, dis
   let category = "";
   const HV = window.NAKA_HV;
   const $ = id => document.getElementById(id);
-  const today = () => new Date().toLocaleDateString("sv-SE");
+  const today = window.NakaCalendar.today;
   const byDate = (a,b) => (a.date || "9999").localeCompare(b.date || "9999") || (a.time || "").localeCompare(b.time || "");
   const meetings = () => [...api.get().meetings].sort(byDate);
   const current = () => meetings().find(m => m.id === selected.meetings);
@@ -65,10 +65,95 @@ window.createWorkflow = function ({api, responsibility, el, button, heading, dis
   const relevantTasks = m => allTasks().filter(entry => entry.kind !== "meetings" || !entry.m.date ||
     !m.date || J.sequence(entry.m) <= J.sequence(m));
   const late = t => t.status !== "done" && t.due && t.due < today();
-  let mode = "prepare", index = 0, days = 60, taskFilter = "open", view = "year";
+  let mode = "prepare", index = 0, days = 60, taskFilter = "open", view = matchMedia("(max-width:760px)").matches ? "list" : "year";
   let taskScope = "", taskQuery = "";
   let month = new Date().getMonth()+1, hideDone = false;
 
+  const C=window.NakaCalendar, cloud=window.NAKA_CLOUD;
+  let profile={owner:"",mail:false}, mine=false;
+  const personal=({t})=>!mine || (!!profile.owner && t.owner===profile.owner);
+  const labels={late:"! Überfällig",soon:"◷ In 7 Tagen fällig",future:"→ Später",none:"– Ohne Frist",done:"✓ Erledigt"};
+  function badge(t){
+    const state=C.urgency(t), delta=t.due && (Date.parse(t.due)-Date.parse(today()))/86400000;
+    return el("span","deadline "+state,state==="soon" ? (delta===0?"◷ Heute":delta===1?"◷ Morgen":"◷ In "+delta+" Tagen") : labels[state]);
+  }
+  function scopePicker(){
+    return choice("Aufgaben anzeigen",[["all","Alle Aufgaben"],["mine","Meine Aufgaben"]],mine?"mine":"all",v=>{
+      if(v==="mine"&&!profile.owner) return settings(true);
+      mine=v==="mine"; refresh();
+    });
+  }
+  if(cloud.enabled) cloud.preference("get").then(p=>{profile=p;refresh();}).catch(()=>{});
+  function modal(title){
+    const box=el("dialog","naka-modal");
+    box.append(actions(el("h2","",title),button("Schliessen",()=>box.close(),"button secondary",false)));
+    document.body.append(box);
+    box.onclose=()=>{box.remove();refresh();};
+    box.showModal();
+    return box;
+  }
+  function settings(selectMine=false){
+    const box=modal("Mein Profil & Kalender");
+    const data={activities:api.activities(),management:api.get()};
+    const events=C.events(data);
+    const people=new Set([profile.owner,...(data.management.roster||[]).map(s=>s.split(" · ")[0].trim()),...events.map(e=>e.owner),...allTasks().map(e=>e.t.owner)]);
+    const person=choice("Mein Name",[["","Name auswählen"],...[...people].filter(Boolean).sort().map(n=>[n,n])],profile.owner,()=>{});
+    const status=el("p"); status.setAttribute("role","status");
+    const mail=el("input");mail.type="checkbox";mail.checked=profile.mail;
+    const label=el("label");label.append(mail," E-Mail bei offenen Fristen (7 und 1 Tag vorher sowie am ersten Tag danach)");
+    function run(name,fn){
+      const b=button(name,async()=>{
+        b.disabled=true;
+        try{await fn();}catch{status.textContent="Aktion fehlgeschlagen. Verbindung und Servereinrichtung prüfen.";}
+        finally{b.disabled=false;}
+      },"button secondary",false);
+      return b;
+    }
+    box.append(el("h3","","Meine Zuständigkeit"),person);
+    if(cloud.enabled) {
+      box.append(label);
+      if(!profile.ready) box.append(el("small","","E-Mail-Versand noch nicht eingerichtet. Die Auswahl wird vorgemerkt."));
+    }
+    box.append(run("Profil speichern",async()=>{
+      const p={owner:person.value,mail:mail.checked};
+      if(!p.owner && (p.mail||selectMine)){status.textContent="Bitte einen Namen wählen.";return;}
+      profile=cloud.enabled?await cloud.preference("save",p):p;
+      mine=!!profile.owner && (mine||selectMine);
+      box.close();
+    }),status,el("h3","","Kalender verbinden"),el("p","","Outlook · Google Kalender · Apple Kalender"));
+    const filters=actions(), picks=[];
+    for(const [key,text] of Object.entries({plan:"Jahresplanung",meetings:"Sitzungen",agms:"HV",tasks:"Pendenzen"})){
+      const l=el("label"), c=el("input");c.type="checkbox";c.value=key;c.checked=true;
+      l.append(c," "+text);filters.append(l);picks.push(c);
+    }
+    const audience=choice("Termine",[["all","Alle Termine"],["mine","Nur meine Termine"]],mine?"mine":"all",update);
+    const years=[...new Set([today().slice(0,4),...events.flatMap(e=>[e.start.slice(0,4),e.end.slice(0,4)])])].sort();
+    const year=choice("Exportjahr",years.map(n=>[n,n]),years.includes($("year").value)?$("year").value:today().slice(0,4),update);
+    const single=choice("Einzeltermin",[],"",()=>{});
+    const kinds=()=>picks.filter(c=>c.checked).map(c=>c.value);
+    const rows=()=>events.filter(e=>kinds().includes(e.kind) && (audience.value==="all"||profile.owner && e.owner===profile.owner)
+      && e.start.slice(0,4)<=year.value && e.end.slice(0,4)>=year.value);
+    const exportFile=list=>{if(list.length)download("NAKA-"+year.value+".ics","text/calendar;charset=utf-8",C.ics(list));};
+    const annual=button("Jahr als ICS",()=>exportFile(rows()),"button secondary",false);
+    const one=button("Termin als ICS",()=>exportFile(rows().filter(e=>e.id===single.value)),"button secondary",false);
+    function update(){
+      single.replaceChildren(...rows().map(e=>new Option(date(e.start)+" · "+e.title,e.id)));
+      annual.disabled=one.disabled=!single.length;
+      if(!single.length)single.add(new Option("Keine passenden Termine",""));
+    }
+    filters.onchange=update;update();
+    box.append(audience,filters,actions(year,annual),single,one);
+    if(!cloud.enabled){box.append(el("p","","Abos und E-Mails sind im Teambetrieb verfügbar."));return;}
+    const url=el("input");url.setAttribute("aria-label","Persönlicher Kalenderlink");url.readOnly=true;url.hidden=true;url.onclick=()=>url.select();
+    box.append(el("p","","Abo für alle Jahre. Neuer Link ersetzt das bisherige Abo. Wer den Link kennt, sieht die gewählten Titel und Termine. Link privat halten und im Kalender als Internetkalender abonnieren."),actions(
+      run("Abo-Link erstellen",async()=>{
+        if(!kinds().length || (audience.value==="mine"&&!profile.owner)){status.textContent="Bereiche wählen und für persönliche Termine das Profil speichern.";return;}
+        if(!confirm("Bisherigen Link ersetzen?")) return;
+        const token=await cloud.preference("issue",{kinds:kinds(),mine:audience.value==="mine"});
+        url.value=cloud.url+"/functions/v1/naka-calendar?key="+token;
+        url.hidden=false;url.select();
+      }),run("Abo widerrufen",async()=>{await cloud.preference("revoke");url.hidden=true;url.value="";status.textContent="Abo widerrufen.";})),url);
+  }
   function prepare(id,stage="prepare") {
     selected.meetings = id;
     mode = stage;
@@ -96,7 +181,7 @@ window.createWorkflow = function ({api, responsibility, el, button, heading, dis
     const title = el("div");
     title.append(link(t.title,() => editEntry(entry)),el("small","",(m.sessionType === "task" ? "Aufgabe" : m.title)+" · "+date(m.date)+(entry.a ? " · Jahresplan" : "")));
     row(box,title,responsibility(entry),el("span",late(t) ? "attention" : "",date(t.due)),
-      el("strong",late(t) ? "attention" : "",late(t) ? "Überfällig" : TASK_STATUS[t.status]));
+      actions(badge(t),TASK_STATUS[t.status]));
   }
 
   function download(name,type,content) {
@@ -165,8 +250,8 @@ window.createWorkflow = function ({api, responsibility, el, button, heading, dis
   function tasks(panel) {
     panel.replaceChildren();
     heading(panel,"Pendenzen","Aufgaben aus Sitzungen, Aktivitäten und HV, nach Frist sortiert.",[
-      primary("+ Aufgabe",() => editMeeting("meetings",null,null,"task")),
-      choice("Status",Object.entries({open:"Alle offenen",late:"Überfällig",...TASK_STATUS,all:"Alle Aufgaben"}),taskFilter,
+      scopePicker(),primary("+ Aufgabe",() => editMeeting("meetings",null,null,"task")),
+      choice("Status",Object.entries({open:"Alle offenen",late:"Überfällig",soon:"Heute bis in 7 Tagen",none:"Ohne Frist",...TASK_STATUS,all:"Alle Aufgaben"}),taskFilter,
         v => { taskFilter = v; refresh(); })]);
     const box = card(panel);
     const query = el("input","flow-choice");
@@ -176,10 +261,12 @@ window.createWorkflow = function ({api, responsibility, el, button, heading, dis
     query.value = taskQuery;
     const scope = choice("Herkunft",[["","Alle Bereiche"],["agms","Hauptversammlung"],...Object.entries(J.types)],taskScope,v => {taskScope=v; refresh();});
     const visible = () => rows.filter((_,i) => !lines[i].hidden);
-    box.append(actions(scope,query,button("Auswahl als CSV",() => exportTasks(visible()))));
-    const rows = allTasks().filter(({kind,m}) => !taskScope || (kind === "meetings" ? typeOf(m) : "agms") === taskScope)
+    box.append(actions(scope,query,button("Filter löschen",()=>{
+      taskQuery=taskScope="";mine=false;taskFilter="open";refresh();
+    },"text-button",false),button("Auswahl als CSV",() => exportTasks(visible()))));
+    const rows = allTasks().filter(personal).filter(({kind,m}) => !taskScope || (kind === "meetings" ? typeOf(m) : "agms") === taskScope)
       .filter(({t}) => taskFilter === "all" || (taskFilter === "open" ? t.status !== "done" :
-      taskFilter === "late" ? late(t) : t.status === taskFilter));
+      C.urgency(t) === taskFilter || t.status === taskFilter));
     if (!rows.length) box.append("Keine passenden Aufgaben.");
     rows.forEach(entry => showTask(box,entry));
     const lines = box.querySelectorAll(".flow-row");
@@ -196,7 +283,7 @@ window.createWorkflow = function ({api, responsibility, el, button, heading, dis
   function home(panel) {
     panel.replaceChildren();
     heading(panel,"Mein Vorstand",new Date().toLocaleDateString("de-CH",{dateStyle:"full"}),[
-      button("+ Eintrag",() => editMeeting("meetings",null,null,"working")),
+      scopePicker(),button("Kalender verbinden",()=>settings(),"button secondary",false),button("+ Eintrag",() => editMeeting("meetings",null,null,"working")),
       button("+ Sitzung planen",() => editMeeting("meetings"))]);
     const m = next("board");
     const hero = card(panel,null,"flow-hero");
@@ -224,11 +311,12 @@ window.createWorkflow = function ({api, responsibility, el, button, heading, dis
         date(entry.date),entry.owner || "",J.statuses[entry.workStatus]);
       recent.append(link("Aktivität erfassen →",() => editMeeting("meetings",null,null,"activity")));
     }
-    const open = allTasks().filter(({t}) => t.status !== "done");
+    const pool=allTasks().filter(personal);
+    const open = pool.filter(({t}) => t.status !== "done");
     const soon = upcoming(today(),60,true);
     const stats = el("div","flow-stats");
     for (const [count,label,filter] of [[open.filter(({t}) => late(t)).length,"Überfällig","late"],
-      [open.length,"Offene Pendenzen","open"],[soon.length,"Termine in 60 Tagen",""]]) {
+      [pool.filter(({t})=>C.urgency(t)==="soon").length,"Heute bis in 7 Tagen","soon"],[pool.length-open.length,"Erledigt","done"],[open.length,"Offene Pendenzen","open"],[soon.length,"Termine in 60 Tagen",""]]) {
       const b = button("",() => {
         if (filter) { taskScope=taskQuery=""; taskFilter = filter; go("tasks"); }
         else {view = "meeting"; days = 60; api.renderPlan(); go("yearplan");}
@@ -236,7 +324,13 @@ window.createWorkflow = function ({api, responsibility, el, button, heading, dis
       b.append(el("strong","",count),el("span","",label));
       stats.append(b);
     }
-    panel.append(stats);
+    hero.before(stats);
+    const y=today().slice(0,4);
+    const annual=api.activities().filter(a=>a.start.slice(0,4)<=y && a.end.slice(0,4)>=y);
+    const complete=annual.filter(a=>a.status==="done").length;
+    const progress=button("Jahresplanung "+y+" · "+complete+" von "+annual.length+" Aktivitäten erledigt",()=>showYear(y),"year-progress",false);
+    const meter=el("progress");meter.max=annual.length||1;meter.value=complete;
+    progress.append(meter);stats.after(progress);
     const upcomingHv = nextAgm(today());
     const lastHv = HV.real(api.get()).filter(h => h.date && h.date < today()).at(-1);
     agmOverview(card(panel,"Nächste Hauptversammlung"),upcomingHv);
@@ -249,7 +343,16 @@ window.createWorkflow = function ({api, responsibility, el, button, heading, dis
     if (!soon.length) schedule.append("Keine offenen Termine in den nächsten 60 Tagen.");
     soon.slice(0,5).forEach(a => row(schedule,link(a.title,() => api.editActivity(a)),a.source && !a.source.t ? a.category : owner(a.owner),dates(a)));
     schedule.append(link("Zur Jahresplanung →",() => go("yearplan")));
-    const pending = card(panel,"Offene Pendenzen");
+    const pending = card(panel,mine?"Meine offenen Pendenzen":"Offene Pendenzen");
+    const reminders=api.activities().filter(a=>a.status!=="done" && (!mine||a.owner===profile.owner) &&
+      a.end<=C.add(today(),7) && !pool.some(e=>e.a?.id===a.id)).sort((a,b)=>a.end.localeCompare(b.end));
+    if(reminders.length){
+      const alerts=card(panel,"Fristen aus der Jahresplanung");
+      for(const a of reminders.slice(0,5)) row(alerts,link(a.title,()=>api.editActivity(a)),owner(a.owner),date(a.end),badge({due:a.end}));
+      alerts.append(link("Alle Aktivitäten →",()=>go("yearplan")));
+      progress.after(alerts);
+    }
+    progress.after(pending);
     if (!open.length) pending.append("Alles erledigt.");
     open.slice(0,5).forEach(entry => showTask(pending,entry));
     pending.append(link("Alle Pendenzen →",() => {taskScope=taskQuery=""; taskFilter = "open"; go("tasks");}));
@@ -313,11 +416,22 @@ window.createWorkflow = function ({api, responsibility, el, button, heading, dis
     return view === "year" ? activityOwner(a) : null;
   }
 
+  $("reset-filters").addEventListener("click",()=>{
+    if(hideDone){ hideDone=false; api.renderPlan(); }
+  });
   function plan(filtered,year) {
     const bar = $("plan-modes"), list = $("plan-list");
     bar.replaceChildren();
     for (const [key,label] of Object.entries({year:"Jahresübersicht",month:"Monat",list:"Terminliste",meeting:"Sitzungsansicht"}))
       bar.append(button(label,() => {view=key; api.renderPlan();},view === key ? "button primary" : "button secondary",false));
+    bar.append(button("Kalender verbinden",()=>settings(),"button secondary",false),
+      button("Jahr übernehmen",()=>{
+        const {copies,skipped,save}=api.previewYear(year);
+        const dialog=modal("Übernahme nach "+(+year+1));
+        dialog.append(el("p","",copies.length+" neue Aktivitäten · "+skipped+" übersprungen (Duplikate oder ausserhalb des Zeitraums). Termine anschliessend prüfen."));
+        for(const a of copies) dialog.append(el("p","",dates(a)+" · "+a.title));
+        if(copies.length)dialog.append(primary("Übernahme bestätigen",async()=>{if(await save())dialog.close();}));
+      }));
     if (view === "month") bar.append(choice("Monat",Array.from({length:12},(_,i) => [i+1,
       new Date(year,i,1).toLocaleString("de-CH",{month:"long"})]),month,v => {month=Number(v); api.renderPlan();}));
     if (view !== "meeting") bar.append(button(hideDone ? "Erledigte anzeigen" : "Erledigte ausblenden",() => {

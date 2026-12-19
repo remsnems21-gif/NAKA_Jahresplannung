@@ -167,6 +167,14 @@ with sync_playwright() as pw:
     assert page.get_by_role("button",name="Kontakt aufnehmen",exact=True).count()==1
     person = '#section-tasks [aria-label="Verantwortlich: Kontakt aufnehmen"]'
     assert page.input_value(person)=="Test 2"
+    scope='#section-tasks [aria-label="Aufgaben anzeigen"]'
+    page.select_option(scope,"mine")
+    page.select_option('[aria-label="Mein Name"]',"Test 1")
+    click("Profil speichern")
+    page.wait_for_selector(".naka-modal",state="detached")
+    assert page.locator(person).count()==0
+    page.select_option(scope,"all")
+    assert page.input_value(person)=="Test 2"
     page.select_option(person,"__other__")
     page.fill("#management-person","Arbeitsgruppe")
     submit()
@@ -186,6 +194,8 @@ with sync_playwright() as pw:
     page.fill("#activity-report","Reise abgerechnet")
     page.click('#activity-form [type=submit]')
     assert data()["activities"][-1]["owner"]=="Test 0"
+    assert page.is_visible("#plan-list")
+    click("Jahresübersicht")
     timeline = '#activity-rows [aria-label="Verantwortlich: Ausflug"]'
     assert page.input_value(timeline)=="Test 0"
     page.select_option(timeline,"Test 2")
@@ -324,6 +334,26 @@ with sync_playwright() as pw:
     nav("board")
     page.select_option('[aria-label="Sitzung auswählen"]',"board")
     assert page.locator('#section-board .flow-card').first.get_by_text("Aktualisierter Termin").count()==0
+    nav("yearplan")
+    page.fill("#year","2030")
+    page.press("#year","Tab")
+    click("Kalender verbinden")
+    page.select_option('[aria-label="Exportjahr"]',"2030")
+    with page.expect_download() as download:
+        click("Jahr als ICS")
+    calendar=download.value.path().read_text()
+    assert "Aktualisierter Termin" in calendar and "BEGIN:VCALENDAR" in calendar
+    click("Schliessen")
+    before=len(data()["activities"])
+    click("Jahr übernehmen")
+    click("Übernahme bestätigen")
+    assert len(data()["activities"])>before
+    assert data()["activities"][-1]["provisional"]
+    page.fill("#year","2030")
+    page.press("#year","Tab")
+    click("Jahr übernehmen")
+    assert "0 neue Aktivitäten" in page.inner_text(".naka-modal")
+    click("Schliessen")
     assert not errors
     print("HV links, deadline shifts, template isolation, minutes and resolutions passed")
     page.goto("http://localhost/tests/cloud.html")
